@@ -1,0 +1,20 @@
+# Versiones fijadas y verificadas para Python 3.10+ (instaladas en 3.11.9, Windows).
+# streamlit, google-genai y pandas no usan la ultima version porque esta exige Python 3.11+.
+
+# Interfaz y datos
+streamlit==1.65.0
+pandas==2.3.3
+plotly==7.2.0
+
+# Validacion y configuracion
+pydantic==2.14.4
+python-dotenv==1.2.4
+
+# Proveedores LLM (openai es el cliente compatible para Groq, Ollama y OpenAI)
+google-genai==2.33.0
+openai==3.60.0
+
+# Analisis estatico y pruebas
+bandit==1.9.4
+ruff==0.17.6
+pytest==9.2.0

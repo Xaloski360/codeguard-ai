@@ -1,0 +1,62 @@
+# Secretos y entorno
+.env
+.venv/
+venv/
+# Datos locales
+data/*.db
+*.db
+*.sqlite3
+# Documentos de la institución / binarios locales
+*.docx
+_wtest
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+# Claude Code (config local personal)
+.claude/settings.local.json
+# Variantes de entorno (la plantilla sí se versiona)
+.env.*
+*.env
+.envrc
+!.env.example
+# Otros entornos virtuales
+.venv*/
+env/
+ENV/
+# SQLite y journals (data/ solo versiona .gitkeep)
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-journal
+*.sqlite3-journal
+data/*
+!data/.gitkeep
+# Cachés, builds y cobertura
+*.py[cod]
+.mypy_cache/
+.pyright/
+.coverage
+.coverage.*
+htmlcov/
+build/
+dist/
+*.egg-info/
+# IDE y sistema operativo
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+# Logs y temporales
+*.log
+logs/
+*.tmp
+~$*
+# Streamlit y claves
+.streamlit/secrets.toml
+*.pem
+*.key
