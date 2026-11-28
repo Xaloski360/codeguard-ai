@@ -107,13 +107,10 @@ class AuditReport(BaseModel):
     @classmethod
     def check_patched_code(cls, value: str) -> str:
         # Un parche vacío compila y tiene cero hallazgos: engañaría al Quality Gate.
+        # Los marcadores [REDACTED_*] los rechaza el Quality Gate (core/verifier.py),
+        # para no perder las tarjetas de hallazgos.
         if not value.strip():
             raise ValueError("full_patched_code no puede estar vacío.")
-        if REDACTION_MARKER_PREFIX in value:
-            raise ValueError(
-                "full_patched_code contiene marcadores [REDACTED_*]; "
-                "deben reemplazarse por os.getenv('NOMBRE')."
-            )
         return value
 
 
@@ -244,6 +241,10 @@ class QualityGateResult(BaseModel):
             raise ValueError("Un gate aprobado requiere las métricas posteriores completas.")
         if self.syntax_valid_after is not True:
             raise ValueError("Un gate aprobado requiere sintaxis válida en el parche.")
-        if self.issues_reduced_pct <= 0:
+        # Único caso sin reducción que puede aprobar: no había hallazgos y sigue sin haberlos.
+        if self.issues_before == 0 and self.issues_after == 0:
+            if self.issues_reduced_pct != 0:
+                raise ValueError("En el caso 0→0 la reducción de hallazgos debe ser 0.")
+        elif self.issues_reduced_pct <= 0:
             raise ValueError("Un gate aprobado requiere una reducción de hallazgos mayor que 0.")
         return self

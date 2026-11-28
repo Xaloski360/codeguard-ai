@@ -51,7 +51,7 @@ Se evita deliberadamente la sobre-ingeniería (sin microservicios, sin Docker ob
 ### Selección de los 3 Modelos LLM (Adaptador Unificado)
 1. **Google Gemini 2.5 Flash** (vía SDK `google-genai`, capa gratuita de Google AI Studio): Modelo principal recomendado por soporte nativo de *Structured Outputs*, gran ventana de contexto y excelente relación costo-rendimiento.
 2. **Llama 3.3 70B Versatile** (vía `Groq` API gratuita): Modelo *open-weights* en infraestructura de inferencia ultrarrápida para contrastar latencia y precisión.
-3. **Qwen2.5-Coder 7B Local** (vía `Ollama` en `http://localhost:11434/v1` compatible con OpenAI): Alternativa $100\%$ privada *on-premise* (costo $\$0$ por token). *(Incluye soporte opcional para `gpt-4o-mini` si se configura `OPENAI_API_KEY`).*
+3. **`qwen2.5-coder:14b` Local** (vía `Ollama` en `http://localhost:11434/v1` compatible con OpenAI): Alternativa $100\%$ privada *on-premise* (costo $\$0$ por token). *(Incluye soporte opcional para `gpt-4o-mini` si se configura `OPENAI_API_KEY`).*
 
 ### Flujo de Ejecución (Pipeline Determinístico)
 

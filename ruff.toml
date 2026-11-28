@@ -1,0 +1,13 @@
+# Configuración única de Ruff: la usan el analizador estático (--config) y la revisión
+# de nuestro código, para que los conteos Antes/Después sean reproducibles.
+line-length = 100
+target-version = "py310"
+
+[lint]
+select = ["E", "F", "W", "B", "S"]
+ignore = ["EXE"]
+
+[lint.per-file-ignores]
+# Solo nuestras pruebas: pytest se basa en assert. El código auditado se analiza como
+# audited_code.py en una carpeta temporal, por lo que este patrón nunca le aplica.
+"tests/*.py" = ["S101"]

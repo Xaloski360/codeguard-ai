@@ -22,7 +22,7 @@ description: Contrato técnico obligatorio para esquemas Pydantic, trazabilidad 
 ## 2. `AuditReport`
 - `summary: str` — resumen ejecutivo breve.
 - `findings: list[LineFinding]`
-- `full_patched_code: str` — archivo completo corregido, misma funcionalidad; secretos redactados → `os.getenv("NOMBRE")`. **Nunca** contiene marcadores `[REDACTED_*]` ni valores reales.
+- `full_patched_code: str` — archivo completo corregido, misma funcionalidad; secretos redactados → `os.getenv("NOMBRE")`. **Nunca** debe contener marcadores `[REDACTED_*]` ni valores reales. El esquema **acepta** un reporte con marcadores (no se pierden las tarjetas); quien los rechaza es el Quality Gate (sección 5).
 
 El JSON Schema enviado al LLM se genera desde `AuditReport.model_json_schema()` (una sola fuente).
 
@@ -49,11 +49,16 @@ Costo = `in/1e6 * P_in + out/1e6 * P_out`. Tabla en un solo dict `PRICING` con `
 ## 5. Quality Gate (core/verifier.py) — regla anti-alucinación
 `gate_passed = False` si **cualquiera**:
 - `parsed_report is None` (JSON inválido),
-- `ast.parse(full_patched_code)` falla,
-- `after_total_issues >= before_total_issues` (total = Bandit + Ruff),
+- `full_patched_code` contiene marcadores `[REDACTED_*]` → `gate_reason = "Parche con marcadores sin reemplazar"`,
+- Bandit o Ruff no corrieron, antes o después (`tool_errors` no vacío): los conteos no son fiables,
+- `ast.parse` falla en el original o en `full_patched_code`,
+- `after_total_issues >= before_total_issues` (total = Bandit + Ruff), salvo el caso 0→0,
 - `security_issues_after > security_issues_before` (regresión).
+**Caso 0→0:** si `before_total == 0`, `after_total == 0`, la sintaxis es válida y no hay `tool_errors` → `gate_passed = True`, `issues_reduced_pct = 0`, `gate_reason = "Sin hallazgos previos ni regresiones"`.
+Si el "después" no es medible, `issues_after`, `security_issues_after` e `issues_reduced_pct` quedan en `None` (nunca se inventan).
 Se guarda `gate_reason` explícito. Siempre se registra en SQLite, pase o falle.
-Salidas: `gate_passed`, `gate_reason`, `issues_reduced_pct`, `security_issues_before/after`, `unified_diff` (`difflib.unified_diff`).
+Salidas: `gate_passed`, `gate_reason`, `issues_reduced_pct`, `issues_before`, `issues_after`, `syntax_valid_after`, `security_issues_before/after`, `unified_diff` (`difflib.unified_diff`).
+Análisis reproducible: Ruff siempre con `--config ruff.toml`; el código auditado no puede silenciar hallazgos (`--ignore-noqa`, `--ignore-nosec`).
 
 ## 6. Telemetría SQLite (core/telemetry_db.py, `data/codeguard.db`)
 Tabla `audits`: `id`, `timestamp`, `file_name`, `model_name`, `provider`, `prompt_version`, `latency_ms`, `input_tokens`, `output_tokens`, `estimated_cost_usd`, `secrets_redacted`, `raw_json_valid`, `syntax_valid_after`, `issues_before`, `issues_after`, `security_before`, `security_after`, `issues_reduced_pct`, `gate_passed`, `gate_reason`, `human_decision` (`pending`|`accepted`|`rejected`), `error`, `run_mode` (`single`|`batch`|`benchmark`).
