@@ -60,3 +60,6 @@ logs/
 .streamlit/secrets.toml
 *.pem
 *.key
+
+# Pruebas temporales
+scratch/

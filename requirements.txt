@@ -10,9 +10,10 @@ plotly==7.2.0
 pydantic==2.14.4
 python-dotenv==1.2.4
 
-# Proveedores LLM (openai es el cliente compatible para Groq, Ollama y OpenAI)
+# Proveedores LLM: SDK nativo de Gemini, cliente compatible para Groq y HTTP para Ollama
 google-genai==2.33.0
 openai==3.60.0
+httpx==0.29.0
 
 # Analisis estatico y pruebas
 bandit==1.9.4

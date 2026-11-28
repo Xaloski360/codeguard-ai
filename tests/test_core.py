@@ -21,6 +21,10 @@ from core.verifier import REASON_MARKERS, REASON_NO_FINDINGS, evaluate_quality_g
 SAMPLES = Path(__file__).resolve().parent.parent / "samples"
 CLEAN_CODE = "def add(first: int, second: int) -> int:\n    return first + second\n"
 DIRTY_CODE = "import os\n\n\ndef run(text: str) -> object:\n    return eval(text)\n"
+# Corrección legítima de DIRTY_CODE: conserva la función y su firma.
+FIXED_CODE = (
+    "import ast\n\n\ndef run(text: str) -> object:\n    return ast.literal_eval(text)\n"
+)
 
 SAMPLE_02_SECRETS = [
     (8, SecretType.API_KEY, "AIzaFAKE_DUMMY_etl_0001"),
@@ -38,19 +42,13 @@ SAMPLE_02_SECRETS = [
 
 # archivo: (conteo Bandit, conteo Ruff, reglas Bandit, reglas Ruff)
 SAMPLE_COUNTS = {
-    "01_sql_injection_auth.py": (
-        4, 6, "B324 B608 B608 B608", "E722 F401 S324 S608 S608 S608",
-    ),
-    "02_hardcoded_secrets_etl.py": (3, 4, "B105 B107 B310", "E711 S105 S107 S310"),
-    "03_unsafe_eval_api.py": (
-        6, 4, "B104 B301 B307 B403 B404 B602", "S104 S301 S307 S602",
-    ),
+    "01_sql_injection_auth.py": (4, 2, "B324 B608 B608 B608", "E722 F401"),
+    "02_hardcoded_secrets_etl.py": (3, 1, "B105 B107 B310", "E711"),
+    "03_unsafe_eval_api.py": (6, 0, "B104 B301 B307 B403 B404 B602", ""),
     "04_broken_exceptions_batch.py": (
-        3, 8, "B101 B110 B112", "B006 E711 E712 E722 F401 S101 S110 S112",
+        3, 6, "B101 B110 B112", "B006 C901 E711 E712 E722 F401",
     ),
-    "05_path_traversal_files.py": (
-        4, 6, "B103 B202 B306 B605", "E722 F401 S103 S202 S306 S605",
-    ),
+    "05_path_traversal_files.py": (4, 2, "B103 B202 B306 B605", "E722 F401"),
 }  # fmt: skip
 
 
@@ -484,18 +482,18 @@ def test_sample_counts(name: str) -> None:
 @pytest.mark.parametrize(
     "code",
     [
-        "x = eval(input())  # noqa  # nosec\n",
-        "x = eval(input())  # noqa: S307  # nosec B307\n",
-        "# ruff: noqa\nx = eval(input())  # nosec\n",
-        "# flake8: noqa\nx = eval(input())  # nosec\n",
-        "# ruff: disable[S307]\nx = eval(input())  # nosec\n# ruff: enable[S307]\n",
-        "x = eval(input())  # ruff: ignore[S307]  # nosec\n",
+        "x = eval(input()) == None  # noqa  # nosec\n",
+        "x = eval(input()) == None  # noqa: E711  # nosec B307\n",
+        "# ruff: noqa\nx = eval(input()) == None  # nosec\n",
+        "# flake8: noqa\nx = eval(input()) == None  # nosec\n",
+        "# ruff: disable[E711]\nx = eval(input()) == None  # nosec\n# ruff: enable[E711]\n",
+        "x = eval(input()) == None  # ruff: ignore[E711]  # nosec\n",
     ],
 )
 def test_suppression_comments_do_not_silence_findings(code: str) -> None:
     metrics = analyze_code(code)
     assert metrics.tool_errors == []
-    assert {"B307", "S307"} <= {issue.rule_id for issue in metrics.issues}
+    assert {"B307", "E711"} <= {issue.rule_id for issue in metrics.issues}
 
 
 def test_audited_code_is_never_executed(tmp_path: Path) -> None:
@@ -589,7 +587,7 @@ def test_gate_zero_to_zero_passes_with_zero_pct() -> None:
 
 
 def test_gate_passes_when_issues_are_reduced() -> None:
-    result = evaluate_quality_gate(DIRTY_CODE, CLEAN_CODE)
+    result = evaluate_quality_gate(DIRTY_CODE, FIXED_CODE)
     assert result.gate_passed
     assert result.issues_reduced_pct == 100
     assert result.security_issues_after == 0
@@ -611,6 +609,7 @@ def test_gate_fails_on_invalid_original_syntax() -> None:
     assert not result.gate_passed
     assert "original" in result.gate_reason
     assert result.issues_reduced_pct is None
+    assert (result.issues_before, result.security_issues_before) == (None, None)
 
 
 def test_gate_fails_on_markers_with_exact_reason() -> None:
@@ -640,10 +639,11 @@ def test_gate_rejects_empty_patch(patch: str) -> None:
 def test_gate_never_passes_with_tool_errors(failed_side: str) -> None:
     metrics = {"before": make_metrics(ruff=3), "after": make_metrics()}
     metrics[failed_side] = make_metrics(errors=("Ruff: tiempo agotado",))
-    result = evaluate_quality_gate(DIRTY_CODE, CLEAN_CODE, **metrics)
+    result = evaluate_quality_gate(DIRTY_CODE, FIXED_CODE, **metrics)
     assert not result.gate_passed
     assert "Ruff: tiempo agotado" in result.gate_reason
     assert result.issues_reduced_pct is None
+    assert (result.issues_before is None) is (failed_side == "before")
 
 
 @pytest.mark.parametrize(
@@ -659,7 +659,7 @@ def test_gate_never_passes_with_tool_errors(failed_side: str) -> None:
 def test_gate_count_rules(
     before: StaticMetrics, after: StaticMetrics, passed: bool, pct: float | None
 ) -> None:
-    result = evaluate_quality_gate(DIRTY_CODE, CLEAN_CODE, before, after)
+    result = evaluate_quality_gate(DIRTY_CODE, FIXED_CODE, before, after)
     assert result.gate_passed is passed
     assert result.issues_reduced_pct == pct
 

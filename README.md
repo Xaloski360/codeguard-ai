@@ -5,14 +5,14 @@ Plataforma ligera en Python y Streamlit para auditar código Python con LLMs de 
 propietario en chats públicos). Proyecto de la Evaluación 3 de *Aplicaciones de
 Inteligencia Artificial* (INACAP, Primavera 2026).
 
-> **Estado:** en desarrollo. Hoy existen la base del proyecto (Fase 1) y el motor local
-> de seguridad y verificación (Fase 2); todavía no hay aplicación ejecutable ni llamadas
-> a modelos.
+> **Estado:** en desarrollo. El pipeline completo (DLP, análisis estático, modelo,
+> Quality Gate y registro en SQLite) funciona desde la línea de comandos. La interfaz
+> Streamlit (`app.py`) todavía no existe (Fase 4).
 
 ## Los 4 pilares (objetivo de diseño)
 
 1. **Seguridad:** un DLP local enmascara secretos y datos personales antes de cualquier
-   llamada a la nube (el envío a modelos llega en la Fase 3).
+   llamada a un modelo (el router solo acepta la salida del DLP).
 2. **Determinismo:** un Quality Gate con `ast.parse`, `bandit` y `ruff` compara el
    código original con un código corregido.
 3. **Estandarización:** salida JSON validada con Pydantic v2 y mapeada a
@@ -26,21 +26,24 @@ Inteligencia Artificial* (INACAP, Primavera 2026).
 |---|---|---|
 | 1 | Estructura, dependencias, `.env.example`, `samples/`, `core/schemas.py` | Implementada |
 | 2 | DLP local, analizador estático, Quality Gate determinístico y pruebas | Implementada |
-| 3 | Prompt versionado, router LLM, integración del verificador, telemetría SQLite | Pendiente |
+| 3 | Prompt versionado, router de 4 modelos, Quality Gate de conservación, telemetría SQLite y CLI | Implementada |
 | 4 | Interfaz Streamlit (4 pestañas) y pruebas de extremo a extremo | Pendiente |
 
-## Modelos previstos
+## Modelos
 
-| Modelo | Proveedor | Uso |
-|---|---|---|
-| `gemini-2.5-flash` | Google AI Studio | Por defecto |
-| `llama-3.3-70b-versatile` | Groq | Comparación |
-| `qwen2.5-coder:14b` | Ollama (local) | Código confidencial, sin salida a internet |
-| `gpt-4o-mini` | OpenAI | Opcional |
+| Entrada | Variable | Modelo de la plantilla | USD por 1M tokens (entrada / salida) |
+|---|---|---|---|
+| `gemini` | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | 0.30 / 2.50 |
+| `gemini_alt` | `GEMINI_MODEL_ALT` | `gemini-3.5-flash` | 1.50 / 9.00 |
+| `groq` | `GROQ_MODEL` | `openai/gpt-oss-120b` | 0.15 / 0.60 |
+| `ollama` | `OLLAMA_MODEL` | `qwen2.5-coder:14b` (local) | 0 / 0 (sin contar electricidad) |
 
-El modelo local por defecto es `qwen2.5-coder:14b` (equipo con 16 GB de VRAM
-verificados). El modelo 7B (`qwen2.5-coder:7b`) queda como alternativa configurable con
-la variable `OLLAMA_MODEL`.
+Tarifas de referencia verificadas el 2026-11-28 (`PRICING` en `core/llm_router.py`). El
+costo es una estimación; un modelo sin tarifa registrada se informa sin costo. En la capa
+gratuita no se cobra, pero el proveedor puede usar los datos enviados. `gpt-4o-mini` queda
+como opción futura (sin integración).
+
+El modelo 7B (`qwen2.5-coder:7b`) queda como alternativa configurable con `OLLAMA_MODEL`.
 
 ## Instalación en Windows (PowerShell)
 
@@ -71,40 +74,95 @@ Copy-Item .env.example .env
 | Variable | Descripción |
 |---|---|
 | `GEMINI_API_KEY` | Clave de Google AI Studio |
-| `GROQ_API_KEY` | Clave de Groq |
-| `OPENAI_API_KEY` | Opcional |
-| `OLLAMA_BASE_URL` | URL compatible con OpenAI (`http://localhost:11434/v1`) |
-| `OLLAMA_MODEL` | Modelo local (`qwen2.5-coder:14b`) |
+| `GEMINI_MODEL`, `GEMINI_MODEL_ALT` | Modelos Gemini (obligatorias para sus entradas) |
+| `GEMINI_THINKING_LEVEL` | `MINIMAL`, `LOW`, `MEDIUM`, `HIGH`; vacío = el mínimo que acepte el modelo |
+| `GROQ_API_KEY`, `GROQ_MODEL` | Clave y modelo de Groq |
+| `GROQ_REASONING_EFFORT` | Esfuerzo de razonamiento (`low`) |
+| `OPENAI_API_KEY` | Opcional, aún sin uso |
+| `OLLAMA_BASE_URL` | Servidor local (`http://localhost:11434/v1`; se usa la API nativa) |
+| `OLLAMA_MODEL` | Modelo local (obligatoria para su entrada) |
 | `OLLAMA_NUM_CTX` | Ventana de contexto de Ollama en tokens (`16384`) |
-| `GEMINI_THINKING_BUDGET` | Razonamiento de Gemini: `-1` dinámico, `0` desactivado |
 | `LLM_TIMEOUT_SECONDS` | Tiempo máximo por llamada, en segundos |
 
-Las variables de proveedores y modelos se usarán a partir de la Fase 3.
+Los nombres de modelo no tienen valor de respaldo en el código: si falta la variable, la
+auditoría informa el error. Las variables del proceso tienen prioridad sobre `.env`. Si ya
+tenías un `.env`, agrega las variables nuevas de `.env.example`.
 El archivo `.env` está excluido de git. Nunca escribas claves reales en el código.
+
+## Auditar un archivo (CLI)
+
+```powershell
+python scripts/run_audit.py --model gemini --file samples/02_hardcoded_secrets_etl.py
+```
+
+`--model` acepta `gemini`, `gemini_alt`, `groq` u `ollama`. Muestra lo redactado, los
+hallazgos antes y después, los hallazgos del modelo con su anclaje, el veredicto, tokens,
+costo, latencia y el id guardado en `data/codeguard.db`. Código de salida: `0` el modelo
+entregó un reporte válido (aunque el gate lo rechace), `1` no lo entregó, `2` fallo local.
 
 ## Verificación
 
 Desde la raíz del repo, con el entorno virtual activo:
 
 ```powershell
-python -m compileall -q core prompts tests samples
-python -m ruff check core prompts tests
-python -m bandit -q -r core prompts
+python -m compileall -q core prompts scripts tests samples
+python -m ruff check core prompts scripts tests
+python -m bandit -q -r core prompts scripts
 python -m pytest -q
 ```
 
-## Motor local (Fase 2)
+Las pruebas no usan la red ni el archivo `.env`: los proveedores se simulan.
 
-| Módulo | Función | Qué hace |
-|---|---|---|
-| `core/dlp_scrubber.py` | `scrub_code(code)` | Reemplaza secretos, IPs privadas, correos y RUT por `[REDACTED_TIPO_N]` e informa la línea |
-| `core/static_analyzer.py` | `analyze_code(code)` | `ast.parse`, Bandit y Ruff sin ejecutar el código auditado |
-| `core/verifier.py` | `evaluate_quality_gate(original, parche)` | Veredicto Antes vs. Después y diff unificado |
+## Cómo funciona
 
-- Ruff usa siempre `ruff.toml`; los comentarios `# noqa` y `# nosec` del código auditado
-  se ignoran.
-- Si una herramienta no corre, se informa en `tool_errors` y el Quality Gate no aprueba.
-- El mapa para restaurar los valores redactados vive solo en memoria.
+`core/pipeline.py` (`run_audit`) encadena: DLP → análisis "antes" → prompt → modelo →
+Quality Gate → anclaje → SQLite.
+
+| Módulo | Qué hace |
+|---|---|
+| `core/dlp_scrubber.py` | Reemplaza secretos, IPs privadas, correos y RUT por `[REDACTED_TIPO_N]` |
+| `core/static_analyzer.py` | `ast.parse`, Bandit (seguridad) y Ruff (calidad) sin ejecutar el código |
+| `prompts/audit_prompt.py` | Prompt `v1.0`: código sanitizado y numerado, hallazgos y JSON Schema |
+| `core/llm_router.py`, `llm_providers.py` | 4 entradas, un `LLMResult`; limpieza y validación del JSON, 1 reintento, espera ante 429, errores en español |
+| `core/verifier.py`, `conservation.py` | Veredicto Antes vs. Después y diff |
+| `core/anchoring.py` | Comprueba que cada hallazgo cite líneas reales |
+| `core/telemetry_db.py` | Métricas en SQLite; lo no medible queda en NULL |
+
+El Quality Gate rechaza el parche si el JSON no es válido, quedan marcadores `REDACTED`,
+hay errores de sintaxis, Bandit o Ruff no corrieron, falta una función o clase (o cambian
+sus parámetros), quedan menos del 50 % de las sentencias, no bajan los hallazgos (salvo
+0→0) o suben los de Bandit.
+
+- Los conteos "antes" se miden localmente sobre el original; el modelo, el diff y el
+  anclaje usan el código sanitizado.
+- Ruff usa siempre `ruff.toml` (`E,F,W,B,C90`, complejidad máxima 10); los comentarios
+  `# noqa` y `# nosec` del código auditado se ignoran.
+- Las reglas se muestran con su herramienta ("Ruff B006", "Bandit B602").
+- SQLite no guarda código, parches ni diffs.
+- `latency_ms` es la latencia observada, también en fallos (p. ej. un 504); queda en NULL
+  solo si no se llamó al modelo. Tokens y costo quedan en NULL si el proveedor no los
+  informó. El resumen muestra el total de auditorías y `calls_measured` (con tokens), para
+  no confundir fallos de configuración con fallos del modelo.
+- Pasado el doble de `LLM_TIMEOUT_SECONDS` no se inician más esperas ni reintentos (una
+  llamada ya iniciada puede terminar después).
+
+### Limitaciones de la auditoría
+
+- El Quality Gate **no verifica el comportamiento**: un parche aprobado puede cambiar la
+  lógica o dejar problemas. Siempre requiere revisión humana.
+- La conservación compara nombres, parámetros y cantidad de sentencias, no su contenido.
+- Los valores por defecto de los parámetros (y de llamadas como `os.getenv`) pueden cambiar
+  o desaparecer sin que el gate lo rechace.
+- Cambios de lógica pasan el gate si bajan los hallazgos (p. ej. un `assert` convertido en
+  `return False`, o un `except` que sigue ignorando el error).
+- Si `OLLAMA_BASE_URL` apunta a otro equipo, la auditoría deja de ser local: el código
+  sanitizado sale por la red.
+- El anclaje solo ignora espacios: si el modelo cambia comillas u omite texto, el hallazgo
+  figura como no anclado.
+- Los modelos no son determinísticos: dos ejecuciones pueden dar resultados distintos o
+  entregar JSON o código inválido (queda registrado).
+- Los intentos que el proveedor rechaza sin informar tokens no suman costo.
+- El tamaño de contexto de Ollama se estima por caracteres.
 
 ### Limitaciones del DLP
 
@@ -132,6 +190,8 @@ No detecta, o detecta solo en parte:
   asignan);
 - llaves PGP sin cierre con cabeceras, o bloques de llave de más de 16 KB sin líneas base64
   continuas;
+- claves de Google `AQ.` de menos de 30 caracteres que no estén entre comillas ni tras `=`
+  y cuyo nombre de variable no delate un secreto;
 - IPv6, IPs públicas, teléfonos, nombres de personas y direcciones.
 
 Falsos positivos posibles: rangos de red como `"10.0.0.0/8"`, ejemplos en comentarios,
@@ -147,11 +207,19 @@ y barras invertidas alternadas) tardan de forma cuadrática.
 │   ├── schemas.py          # Contratos de datos Pydantic v2
 │   ├── dlp_scrubber.py     # DLP local reversible
 │   ├── static_analyzer.py  # AST + Bandit + Ruff
-│   └── verifier.py         # Quality Gate determinístico
-├── prompts/              # Prompts versionados (Fase 3)
+│   ├── llm_router.py       # Reintentos, validación y costos
+│   ├── llm_providers.py    # Gemini, Groq y Ollama
+│   ├── llm_errors.py       # Errores en español
+│   ├── verifier.py         # Quality Gate determinístico
+│   ├── conservation.py     # Funciones, clases y parámetros conservados
+│   ├── anchoring.py        # Anclaje de hallazgos
+│   ├── pipeline.py         # Orquestación única
+│   └── telemetry_db.py     # SQLite
+├── prompts/              # Prompt versionado
+├── scripts/              # CLI de prueba
 ├── samples/              # 5 scripts vulnerables de prueba
 ├── tests/                # Pruebas con pytest
-├── data/                 # Base SQLite local (Fase 3); su contenido no se versiona
+├── data/                 # Base SQLite local; su contenido no se versiona
 ├── docs/                 # Plan de desarrollo
 ├── .env.example
 ├── pytest.ini

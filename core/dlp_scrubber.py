@@ -36,9 +36,9 @@ class SecretType(str, Enum):
     PRIVATE_KEY = "PRIVATE_KEY"
     API_KEY = "API_KEY"
     URL_CREDENTIAL = "URL_CREDENTIAL"
-    PASSWORD = "PASSWORD"  # noqa: S105  # nosec B105  # - nombre de categoría, no una clave
-    TOKEN = "TOKEN"  # noqa: S105  # nosec B105  # - nombre de categoría, no una clave
-    SECRET = "SECRET"  # noqa: S105  # nosec B105  # - nombre de categoría, no una clave
+    PASSWORD = "PASSWORD"  # nosec B105  # - nombre de categoría, no una clave
+    TOKEN = "TOKEN"  # nosec B105  # - nombre de categoría, no una clave
+    SECRET = "SECRET"  # nosec B105  # - nombre de categoría, no una clave
     EMAIL = "EMAIL"
     PRIVATE_IP = "PRIVATE_IP"
     RUT = "RUT"
@@ -70,6 +70,12 @@ class RedactionVault:
 
     def __init__(self, entries: dict[str, str]) -> None:
         self._entries = dict(entries)
+
+    def leaks(self, text: str) -> bool:
+        """Indica si el texto contiene algún valor original (también escapado con repr)."""
+        return any(
+            value in text or repr(value)[1:-1] in text for value in self._entries.values()
+        )
 
     def restore(self, text: str) -> str:
         """Reinserta localmente los valores originales en un texto con marcadores."""
@@ -106,6 +112,9 @@ class ScrubResult:
     def restore(self, text: str) -> str:
         return self.vault.restore(text)
 
+    def leaks(self, text: str) -> bool:
+        return self.vault.leaks(text)
+
 
 # --- (a) Claves reconocibles por su prefijo (tolerante a largos cortos, "_" y "-") ---
 # Tras prefijos ambiguos se exige un dígito o mayúscula para no tocar identificadores.
@@ -126,6 +135,11 @@ _PREFIX_PATTERNS = tuple(
         r"npm_(?=[a-z]*[A-Z0-9])[0-9A-Za-z]{8,}",
         r"ya29\.[0-9A-Za-z_\-]{8,}",
         r"(?<=hooks\.slack\.com/services/)[0-9A-Za-z_/\-]{8,}",
+        # Claves de Google "AQ.": largas en cualquier parte; cortas solo dentro de comillas
+        # o tras "=", para no confundir atributos como "AQ.Version2" ni textos como "FAQ.x".
+        r"(?<![_.])AQ\.(?=[A-Za-z_\-]*[0-9])[0-9A-Za-z_\-]{30,}",
+        r"(?<=[\"'=])AQ\.(?=[a-z_\-]*[A-Z0-9])(?=[A-Za-z_\-]*[0-9])"
+        r"[0-9A-Za-z_\-]{6,}(?![\w\-]|[.(\[])",
     )
 )
 # El largo máximo del bloque evita tiempos cuadráticos ante muchos encabezados sin cierre.

@@ -31,7 +31,7 @@ Cada componente del software genera evidencia directa y verificable para las 3 e
 | Etapa / Responsable | Exigencias de la Evaluación | Evidencia generada por CodeGuard AI |
 | :--- | :--- | :--- |
 | **Etapa 1** (Viabilidad, Ética, Legal, Costos y Operación) | Privacidad, protección de datos, consumo de tokens, costos, alternativas gratuitas/pagadas, seguridad y supervisión humana. | • **DLP Scrubber local:** Cuenta e informa exactamente qué secretos fueron bloqueados antes de salir a la nube.<br>• **FinOps en vivo:** Calcula tokens de entrada/salida y costo real en USD por archivo.<br>• **Opción On-Premise (Ollama):** Demuestra cómo procesar código confidencial con privacidad $100\%$ local y costo $\$0$.<br>• **Supervisión Humana (HITL):** El usuario audita las tarjetas y decide aprobar o rechazar el parche. |
-| **Etapa 2** (Selección y Fundamentación Técnica del LLM) | Comparar $\ge 3$ modelos (capacidades, costos, ventana de contexto, latencia, alucinaciones, API/SDK, parámetros). | • **Router Multi-Modelo:** Interfaz unificada para 3 modelos reales con parámetros controlados ($T = 0.1$, salida estructurada).<br>• **Pestaña Benchmark:** Ejecuta el mismo código en los 3 LLMs y genera tabla + gráficos de latencia ($ms$), tokens, costo ($\$USD$), tasa de éxito del Quality Gate y reducción de fallos. |
+| **Etapa 2** (Selección y Fundamentación Técnica del LLM) | Comparar $\ge 3$ modelos (capacidades, costos, ventana de contexto, latencia, alucinaciones, API/SDK, parámetros). | • **Router Multi-Modelo:** Interfaz unificada para 4 modelos reales con parámetros controlados ($T = 0.1$, salida estructurada).<br>• **Pestaña Benchmark:** Ejecuta el mismo código en los 4 modelos y genera tabla + gráficos de latencia ($ms$), tokens, costo ($\$USD$), tasa de éxito del Quality Gate y reducción de fallos. |
 | **Etapa 3** (Implementación Práctica y Mejora Verificable) | Código fuente, prompts, configuración, pruebas, demo en vivo y métricas objetivas **Antes vs. Después**. | • **Quality Gate Determinístico:** Reporta métricas exactas de `Bandit` (seguridad), `Ruff` (calidad) y `AST` (validez sintáctica) antes y después.<br>• **Auditoría por Lotes (Batch):** Procesa múltiples archivos automáticamente (imposible de hacer eficientemente en un chat manual) y exporta CSV.<br>• **Telemetría LLMOps (SQLite):** Historial persistente de todas las auditorías (Criterio 3.1.4). |
 
 ---
@@ -44,14 +44,16 @@ Se evita deliberadamente la sobre-ingeniería (sin microservicios, sin Docker ob
 * **Lenguaje:** Python 3.11+
 * **Interfaz Web:** `Streamlit` (4 pestañas interactivas).
 * **Validación Estricta:** `Pydantic` v2 (esquemas de salida estructurada).
-* **Análisis Determinístico:** `bandit` (seguridad), `ruff` (calidad/linting), `ast` (sintaxis nativa) y `difflib` (generación de *diffs* unificados).
+* **Análisis Determinístico:** `bandit` (seguridad), `ruff` (calidad/linting y complejidad ciclomática, según `ruff.toml`), `ast` (sintaxis nativa) y `difflib` (generación de *diffs* unificados).
 * **Visualización y Datos:** `sqlite3` (telemetría local), `pandas` y `plotly`.
 * **Gestión de Credenciales:** `python-dotenv` (solo desde `.env`, nunca hardcodeadas).
 
-### Selección de los 3 Modelos LLM (Adaptador Unificado)
-1. **Google Gemini 2.5 Flash** (vía SDK `google-genai`, capa gratuita de Google AI Studio): Modelo principal recomendado por soporte nativo de *Structured Outputs*, gran ventana de contexto y excelente relación costo-rendimiento.
-2. **Llama 3.3 70B Versatile** (vía `Groq` API gratuita): Modelo *open-weights* en infraestructura de inferencia ultrarrápida para contrastar latencia y precisión.
-3. **`qwen2.5-coder:14b` Local** (vía `Ollama` en `http://localhost:11434/v1` compatible con OpenAI): Alternativa $100\%$ privada *on-premise* (costo $\$0$ por token). *(Incluye soporte opcional para `gpt-4o-mini` si se configura `OPENAI_API_KEY`).*
+### Selección de Modelos LLM (Adaptador Unificado, 4 entradas)
+Los nombres de modelo se leen siempre desde `.env`. Probado con las claves del proyecto el 28-nov-2026: `gemini-2.5-flash` da 404 a usuarios nuevos y `llama-3.3-70b-versatile` ya no existe en Groq. Tarifas en USD por 1M de tokens (entrada / salida).
+1. **Gemini 3.5 Flash-Lite** (`GEMINI_MODEL=gemini-3.5-flash-lite`, $\$0.30$ / $\$2.50$): modelo por defecto, vía SDK nativo `google-genai` con *Structured Outputs*.
+2. **Gemini 3.5 Flash** (`GEMINI_MODEL_ALT=gemini-3.5-flash`, $\$1.50$ / $\$9.00$): modo calidad.
+3. **GPT-OSS 120B en Groq** (`GROQ_MODEL=openai/gpt-oss-120b`, $\$0.15$ / $\$0.60$): modelo *open-weights* de OpenAI en inferencia rápida, con esfuerzo de razonamiento bajo.
+4. **`qwen2.5-coder:14b` Local** (API nativa de `Ollama`, `http://localhost:11434/api/chat`): alternativa $100\%$ privada *on-premise* (costo $\$0$ por token). *(`gpt-4o-mini` queda como opción futura.)*
 
 ### Flujo de Ejecución (Pipeline Determinístico)
 
@@ -89,7 +91,7 @@ codeguard-ai/
 │   ├── schemas.py                # Modelos Pydantic (LineFinding, AuditReport, StaticMetrics)
 │   ├── dlp_scrubber.py           # Motor DLP local reversible (secretos, IPs, emails, RUT)
 │   ├── static_analyzer.py        # Wrapper subprocess para Bandit, Ruff y ast.parse
-│   ├── llm_router.py             # Adaptador unificado para 3 LLMs + cálculo tokens/costo/latencia
+│   ├── llm_router.py             # Adaptador unificado para 4 modelos + cálculo tokens/costo/latencia
 │   ├── verifier.py               # Quality Gate Antes/Después + generador de Unified Diff
 │   └── telemetry_db.py           # Persistencia SQLite para trazabilidad histórica y FinOps
 ├── prompts/
@@ -127,7 +129,7 @@ Para garantizar que el usuario comprenda exactamente su error y aprenda, cada ha
 
 Sobre los 5 archivos controlados en `samples/`, el sistema medirá y registrará automáticamente:
 1. **Reducción de Vulnerabilidades y Fallos ($\Delta$):** Comparación de hallazgos de `Bandit` y `Ruff` antes vs. después.
-2. **Tasa de Aprobación del Quality Gate (%):** Porcentaje de ejecuciones donde el código generado compila en `ast.parse()` **y** reduce estrictamente el total de problemas sin introducir regresiones.
+2. **Tasa de Aprobación del Quality Gate (%):** Porcentaje de ejecuciones donde el código generado compila en `ast.parse()`, conserva funciones, clases, parámetros y al menos el 50 % de las sentencias, **y** reduce estrictamente el total de problemas sin introducir regresiones (excepción: caso 0→0).
 3. **Latencia de Inferencia ($ms$):** Tiempo total de respuesta por modelo.
 4. **Costo Unitario ($\$USD$):**
    $$\text{Costo} = \left(\frac{\text{Tokens Entrada}}{10^6} \times P_{\text{in}}\right) + \left(\frac{\text{Tokens Salida}}{10^6} \times P_{\text{out}}\right)$$
@@ -145,7 +147,7 @@ Trabajaremos en **4 fases técnicas verificables** (meta: software terminado en 
 * **Fase 4 — Interfaz Streamlit (4 Pestañas) y Benchmark:** Construcción de `app.py` con:
   1. *Auditoría Trazable* (DLP + Tarjetas Dónde/Cómo/Por qué + Diff + Quality Gate).
   2. *Auditoría por Lotes (Batch)* + exportación CSV.
-  3. *Benchmark Multi-Modelo* (comparativa visual de los 3 LLMs con Plotly).
+  3. *Benchmark Multi-Modelo* (comparativa visual de los 4 modelos con Plotly).
   4. *Gobernanza y Telemetría LLMOps* (histórico desde SQLite).
 
 ---

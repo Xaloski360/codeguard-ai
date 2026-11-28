@@ -58,7 +58,7 @@ def _tool_environment() -> dict[str, str]:
 
 def _execute(args: list[str], workdir: Path, timeout: float) -> subprocess.CompletedProcess[str]:
     try:
-        return subprocess.run(  # noqa: S603  # nosec B603  # - lista fija, sin shell
+        return subprocess.run(  # nosec B603  # - lista fija, sin shell
             [sys.executable, "-m", *args],
             cwd=workdir,
             env=_tool_environment(),

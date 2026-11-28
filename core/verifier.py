@@ -1,14 +1,20 @@
 """Quality Gate determinístico Antes vs. Después (sección 5 del contrato LLM)."""
 
 import difflib
+import re
 
-from core.schemas import REDACTION_MARKER_PREFIX, QualityGateResult, StaticMetrics
+from core.conservation import find_lost_functionality
+from core.schemas import QualityGateResult, StaticMetrics
 from core.static_analyzer import analyze_code
 
 REASON_NO_PATCH = "Sin parche: el modelo no entregó un reporte JSON válido"
 REASON_EMPTY_PATCH = "El parche está vacío"
 REASON_MARKERS = "Parche con marcadores sin reemplazar"
 REASON_NO_FINDINGS = "Sin hallazgos previos ni regresiones"
+REASON_LOST_PREFIX = "El parche elimina funcionalidad"
+
+# Cualquier variante que un modelo pueda escribir: [REDACTED_X], <redacted>, REDACTED_X.
+_MARKER = re.compile(r"\[REDACTED|<REDACTED|REDACTED_", re.IGNORECASE)
 
 
 def build_unified_diff(original_code: str, patched_code: str) -> str:
@@ -33,20 +39,30 @@ def _reduction_pct(before: int, after: int) -> float | None:
     return (before - after) / before * 100
 
 
-def _blocking_reason(patch: str, before: StaticMetrics, after: StaticMetrics) -> str | None:
-    """Primer motivo que impide comparar conteos; None si ambos análisis son fiables."""
-    if not patch.strip():
-        return REASON_EMPTY_PATCH
-    if REDACTION_MARKER_PREFIX in patch:
-        return REASON_MARKERS
+def _syntax_reason(before: StaticMetrics, after: StaticMetrics) -> str | None:
     if not before.syntax_valid:
         return f"El código original tiene un error de sintaxis ({before.syntax_error})"
     if not after.syntax_valid:
         return f"El parche tiene un error de sintaxis ({after.syntax_error})"
+    return None
+
+
+def _blocking_reason(
+    original: str, patch: str, before: StaticMetrics, after: StaticMetrics
+) -> str | None:
+    """Primer motivo que impide comparar conteos; None si se pueden comparar."""
+    if not patch.strip():
+        return REASON_EMPTY_PATCH
+    if _MARKER.search(patch):
+        return REASON_MARKERS
+    if reason := _syntax_reason(before, after):
+        return reason
     errors = [f"antes: {error}" for error in before.tool_errors]
     errors += [f"después: {error}" for error in after.tool_errors]
     if errors:
         return "Análisis estático incompleto, conteos no fiables. " + " | ".join(errors)
+    if lost := find_lost_functionality(original, patch):
+        return f"{REASON_LOST_PREFIX}: {lost}"
     return None
 
 
@@ -64,6 +80,16 @@ def _compare_counts(before: StaticMetrics, after: StaticMetrics) -> tuple[bool, 
     return True, f"Hallazgos reducidos de {total_before} a {total_after} sin regresiones"
 
 
+def _result_without_patch(before: StaticMetrics) -> QualityGateResult:
+    measured = _is_measurable(before)
+    return QualityGateResult(
+        gate_passed=False,
+        gate_reason=REASON_NO_PATCH,
+        issues_before=before.total_issues if measured else None,
+        security_issues_before=before.security_issues if measured else None,
+    )
+
+
 def evaluate_quality_gate(
     original_code: str,
     patched_code: str | None,
@@ -73,38 +99,35 @@ def evaluate_quality_gate(
     """Emite el veredicto; calcula las métricas que no se entreguen.
 
     Llamar con el código **sanitizado** por el DLP: ``unified_diff`` incluye líneas del
-    original, y ese resultado se muestra y puede registrarse.
+    original, y ese resultado se muestra. ``before`` puede venir del análisis local del
+    original sin sanitizar, que es el que se cuenta.
 
-    ``patched_code`` es None cuando el LLM no produjo un reporte válido. Si ``before``
-    tiene ``tool_errors``, ``issues_before`` es parcial y ``gate_reason`` lo explica.
+    ``patched_code`` es None cuando el LLM no produjo un reporte válido. Las métricas que
+    no se pueden medir quedan en None.
     """
     if before is None:
         before = analyze_code(original_code)
     if patched_code is None:
-        return QualityGateResult(
-            gate_passed=False,
-            gate_reason=REASON_NO_PATCH,
-            issues_before=before.total_issues,
-            security_issues_before=before.security_issues,
-        )
+        return _result_without_patch(before)
     if after is None:
         after = analyze_code(patched_code)
-    reason = _blocking_reason(patched_code, before, after)
+    reason = _blocking_reason(original_code, patched_code, before, after)
     passed = False
     if reason is None:
         passed, reason = _compare_counts(before, after)
 
-    measured = _is_measurable(after) and bool(patched_code.strip())
-    comparable = measured and _is_measurable(before)
+    had_before = _is_measurable(before)
+    has_after = _is_measurable(after) and bool(patched_code.strip())
+    comparable = had_before and has_after
     pct = _reduction_pct(before.total_issues, after.total_issues) if comparable else None
     return QualityGateResult(
         gate_passed=passed,
         gate_reason=reason,
         issues_reduced_pct=pct,
-        issues_before=before.total_issues,
-        issues_after=after.total_issues if measured else None,
+        issues_before=before.total_issues if had_before else None,
+        issues_after=after.total_issues if has_after else None,
         syntax_valid_after=after.syntax_valid,
-        security_issues_before=before.security_issues,
-        security_issues_after=after.security_issues if measured else None,
+        security_issues_before=before.security_issues if had_before else None,
+        security_issues_after=after.security_issues if has_after else None,
         unified_diff=build_unified_diff(original_code, patched_code),
     )

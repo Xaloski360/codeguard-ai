@@ -52,6 +52,34 @@ def average(values: list) -> float:
     return sum(values) / len(values)
 
 
+def classify_invoice(invoice: dict) -> str:
+    total = invoice.get("total", 0)
+    if invoice.get("cancelled"):
+        return "anulada"
+    elif total <= 0:
+        if invoice.get("credit_note"):
+            return "nota de crédito"
+        else:
+            return "inválida"
+    elif invoice.get("paid"):
+        if total > 1_000_000:
+            return "pagada mayor"
+        else:
+            return "pagada"
+    elif invoice.get("days_overdue", 0) > 90:
+        if invoice.get("customer_type") == "empresa":
+            return "cobranza judicial"
+        elif total > 500_000:
+            return "cobranza externa"
+        else:
+            return "cobranza interna"
+    elif invoice.get("days_overdue", 0) > 30:
+        return "morosa"
+    elif invoice.get("disputed"):
+        return "en disputa"
+    return "pendiente"
+
+
 if __name__ == "__main__":
     target = sys.argv[1] if len(sys.argv) > 1 else "invoices_demo"
     print(f"Total procesado: {process_batch(target)}")

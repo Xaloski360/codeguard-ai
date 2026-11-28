@@ -5,6 +5,7 @@ Los modelos que genera el LLM no usan ``extra="forbid"`` ni valores por defecto,
 porque la API de Gemini restringe esas claves en ``response_schema``.
 """
 
+import ast
 from typing import Literal
 
 from pydantic import (
@@ -24,11 +25,33 @@ StaticTool = Literal["bandit", "ruff"]
 REDACTION_MARKER_PREFIX = "[REDACTED_"
 
 
+def rule_label(tool: StaticTool, rule_id: str) -> str:
+    """Único formato para mostrar una regla: la herramienta delante ("Ruff B006").
+
+    Bandit y Ruff comparten códigos (B006, B101...) con significados distintos.
+    """
+    return f"{tool.capitalize()} {rule_id}"
+
+
 def _require_text(value: str, field_name: str | None) -> str:
     # Se valida en Python (sin min_length) para no alterar el JSON Schema del LLM.
     if not value.strip():
         raise ValueError(f"{field_name} no puede estar vacío.")
     return value
+
+
+def _is_escaped_file(code: str) -> bool:
+    """Archivo entregado en una sola línea con "\\n" literales en vez de saltos reales.
+
+    Una línea legítima como ``print("a\\nb")`` se acepta porque es Python válido.
+    """
+    text = code.strip()
+    if "\\n" not in text or "\n" in text or "\r" in text:
+        return False
+    try:
+        return not ast.parse(text).body  # p. ej. todo quedó dentro de un comentario
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return True
 
 
 class LineFinding(BaseModel):
@@ -40,7 +63,10 @@ class LineFinding(BaseModel):
     )
     severity: Severity = Field(description="Nivel de criticidad del hallazgo.")
     rule_id: str = Field(
-        description="Estándar técnico real, p. ej. 'B608 / CWE-89', 'E722' u 'OWASP-A03'."
+        description=(
+            "Estándar técnico real; si viene de una herramienta, con su nombre delante: "
+            "'Bandit B608 / CWE-89', 'Ruff E722' u 'OWASP-A03'."
+        )
     )
     category: Category = Field(description="Categoría del hallazgo.")
     vulnerable_snippet: str = Field(
@@ -57,7 +83,10 @@ class LineFinding(BaseModel):
         description="Lección: regla práctica y breve para no repetir el error."
     )
     suggested_fix_snippet: str = Field(
-        description="Solo el fragmento corregido, con el cambio mínimo necesario."
+        description=(
+            "Solo el fragmento corregido, con el cambio mínimo necesario. Nunca vacío: "
+            "si se borra código, un comentario que lo indique."
+        )
     )
 
     @field_validator(
@@ -76,10 +105,8 @@ class LineFinding(BaseModel):
     @model_validator(mode="after")
     def check_line_range(self) -> "LineFinding":
         if self.line_end < self.line_start:
-            raise ValueError(
-                f"line_end ({self.line_end}) no puede ser menor que "
-                f"line_start ({self.line_start})."
-            )
+            # Sin los valores recibidos: este texto se registra y se devuelve al modelo.
+            raise ValueError("line_end no puede ser menor que line_start.")
         return self
 
 
@@ -111,6 +138,8 @@ class AuditReport(BaseModel):
         # para no perder las tarjetas de hallazgos.
         if not value.strip():
             raise ValueError("full_patched_code no puede estar vacío.")
+        if _is_escaped_file(value):
+            raise ValueError("full_patched_code debe tener saltos de línea reales.")
         return value
 
 
@@ -128,7 +157,11 @@ class LLMResult(BaseModel):
     output_tokens: int = Field(
         ge=0, description="Tokens de salida (en Gemini incluye los de razonamiento)."
     )
-    estimated_cost_usd: float = Field(ge=0, description="Costo estimado en USD.")
+    estimated_cost_usd: float | None = Field(
+        default=None,
+        ge=0,
+        description="Costo estimado en USD; None sin tarifa registrada o sin tokens medidos.",
+    )
     raw_json_valid: bool = Field(
         description="Indica si el JSON cumplió el esquema tras la limpieza."
     )
@@ -161,6 +194,10 @@ class StaticIssue(BaseModel):
     severity: str | None = Field(
         default=None, description="Severidad informada por la herramienta, si existe."
     )
+
+    @property
+    def label(self) -> str:
+        return rule_label(self.tool, self.rule_id)
 
 
 class StaticMetrics(BaseModel):
@@ -214,7 +251,11 @@ class QualityGateResult(BaseModel):
             "None si no se pudo evaluar el parche."
         ),
     )
-    issues_before: int = Field(ge=0, description="Hallazgos totales antes.")
+    issues_before: int | None = Field(
+        default=None,
+        ge=0,
+        description="Hallazgos totales antes; None si el original no se pudo analizar.",
+    )
     issues_after: int | None = Field(
         default=None,
         ge=0,
@@ -224,7 +265,11 @@ class QualityGateResult(BaseModel):
         default=None,
         description="Resultado de ast.parse sobre el parche; None si no hubo parche.",
     )
-    security_issues_before: int = Field(ge=0, description="Hallazgos de seguridad antes.")
+    security_issues_before: int | None = Field(
+        default=None,
+        ge=0,
+        description="Hallazgos de seguridad antes; None si el original no se pudo analizar.",
+    )
     security_issues_after: int | None = Field(
         default=None,
         ge=0,
@@ -236,9 +281,15 @@ class QualityGateResult(BaseModel):
     def check_passed_evidence(self) -> "QualityGateResult":
         if not self.gate_passed:
             return self
-        after = (self.issues_after, self.security_issues_after, self.issues_reduced_pct)
-        if any(value is None for value in after):
-            raise ValueError("Un gate aprobado requiere las métricas posteriores completas.")
+        metrics = (
+            self.issues_before,
+            self.security_issues_before,
+            self.issues_after,
+            self.security_issues_after,
+            self.issues_reduced_pct,
+        )
+        if any(value is None for value in metrics):
+            raise ValueError("Un gate aprobado requiere las métricas antes y después completas.")
         if self.syntax_valid_after is not True:
             raise ValueError("Un gate aprobado requiere sintaxis válida en el parche.")
         # Único caso sin reducción que puede aprobar: no había hallazgos y sigue sin haberlos.
