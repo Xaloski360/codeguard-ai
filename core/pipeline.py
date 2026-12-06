@@ -97,9 +97,7 @@ def _record(outcome: AuditOutcome, run_mode: RunMode) -> AuditRecord:
 class _Progress:
     """Lo obtenido hasta el momento, para no perderlo si una etapa falla."""
 
-    scrubbed: ScrubResult = field(
-        default_factory=lambda: ScrubResult("", (), RedactionVault({}))
-    )
+    scrubbed: ScrubResult = field(default_factory=lambda: ScrubResult("", (), RedactionVault({})))
     before: StaticMetrics = field(
         default_factory=lambda: StaticMetrics(
             syntax_valid=False, tool_errors=["Análisis no completado"]
@@ -109,16 +107,19 @@ class _Progress:
     warnings: list[str] = field(default_factory=list)
 
 
-def _audit(
-    code: str,
+def _prepare(code: str, progress: _Progress) -> None:
+    progress.scrubbed = scrubbed = scrub_code(code)
+    progress.before = _analyze_before(code, scrubbed)
+
+
+def _complete(
     file_name: str,
     entry: str,
     env: Mapping[str, str] | None,
     transport: Transport | None,
     progress: _Progress,
 ) -> AuditOutcome:
-    progress.scrubbed = scrubbed = scrub_code(code)
-    progress.before = before = _analyze_before(code, scrubbed)
+    scrubbed, before = progress.scrubbed, progress.before
     progress.llm = llm = run_llm(
         entry,
         scrubbed,
@@ -197,6 +198,40 @@ def _persist(outcome: AuditOutcome, run_mode: RunMode, db_path: Path) -> AuditOu
     return replace(outcome, audit_id=audit_id)
 
 
+@dataclass(frozen=True)
+class PreparedAudit:
+    """Resultado del paso previo (DLP + análisis "antes"): nada ha salido a un proveedor."""
+
+    file_name: str
+    scrubbed: ScrubResult
+    before: StaticMetrics
+
+
+def prepare_audit(code: str, file_name: str) -> PreparedAudit:
+    """Paso local: DLP y análisis "antes". La interfaz lo muestra antes de confirmar el envío."""
+    progress = _Progress()
+    _prepare(code, progress)
+    return PreparedAudit(Path(file_name).name, progress.scrubbed, progress.before)
+
+
+def run_prepared(
+    prepared: PreparedAudit,
+    entry: str,
+    *,
+    run_mode: RunMode = "single",
+    db_path: Path = DEFAULT_DB_PATH,
+    env: Mapping[str, str] | None = None,
+    transport: Transport | None = None,
+) -> AuditOutcome:
+    """Envía lo ya sanitizado al modelo, aplica el gate y registra; nunca lanza."""
+    progress = _Progress(scrubbed=prepared.scrubbed, before=prepared.before)
+    try:
+        outcome = _complete(prepared.file_name, entry, env, transport, progress)
+    except Exception as error:
+        outcome = _failed_outcome(prepared.file_name, entry, progress, _unexpected(error))
+    return _persist(outcome, run_mode, db_path)
+
+
 def run_audit(
     code: str,
     file_name: str,
@@ -212,7 +247,8 @@ def run_audit(
     name = "(desconocido)"
     try:
         name = Path(file_name).name  # sin rutas locales en la telemetría
-        outcome = _audit(code, name, entry, env, transport, progress)
+        _prepare(code, progress)
+        outcome = _complete(name, entry, env, transport, progress)
     except Exception as error:
         outcome = _failed_outcome(name, entry, progress, _unexpected(error))
     return _persist(outcome, run_mode, db_path)

@@ -197,3 +197,47 @@ def summarize(db_path: Path = DEFAULT_DB_PATH) -> tuple[list[dict[str, Any]], st
             return [dict(row) for row in connection.execute(_SUMMARY)], None
     except (sqlite3.Error, OSError) as error:
         return [], _failure("leer el resumen", error)
+
+
+def init_db(db_path: Path = DEFAULT_DB_PATH) -> str | None:
+    """Crea la base con su esquema si no existe; devuelve un mensaje si falla."""
+    try:
+        with _connect(db_path):
+            return None
+    except (sqlite3.Error, OSError) as error:
+        return _failure("crear la base de datos", error)
+
+
+def set_human_decision(
+    audit_id: int,
+    decision: Literal["pending", "accepted", "rejected"],
+    db_path: Path = DEFAULT_DB_PATH,
+) -> str | None:
+    """Registra Aceptar/Rechazar del parche; devuelve un mensaje si no se pudo guardar."""
+    try:
+        with _connect(db_path) as connection:
+            cursor = connection.execute(
+                "UPDATE audits SET human_decision = ? WHERE id = ?", (decision, audit_id)
+            )
+            return None if cursor.rowcount else "No existe la auditoría indicada"
+    except (sqlite3.Error, OSError) as error:
+        return _failure("guardar la decisión", error)
+
+
+def _fetch(query: str, db_path: Path, action: str) -> tuple[list[dict[str, Any]], str | None]:
+    try:
+        with _connect(db_path) as connection:
+            return [dict(row) for row in connection.execute(query)], None
+    except (sqlite3.Error, OSError) as error:
+        return [], _failure(action, error)
+
+
+def fetch_audits(db_path: Path = DEFAULT_DB_PATH) -> tuple[list[dict[str, Any]], str | None]:
+    """Todas las auditorías (más recientes primero) para la pestaña de gobernanza."""
+    return _fetch("SELECT * FROM audits ORDER BY id DESC", db_path, "leer el historial")
+
+
+def fetch_baselines(db_path: Path = DEFAULT_DB_PATH) -> tuple[list[dict[str, Any]], str | None]:
+    return _fetch(
+        "SELECT * FROM manual_baseline ORDER BY id DESC", db_path, "leer la línea base manual"
+    )

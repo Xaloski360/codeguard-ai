@@ -72,9 +72,7 @@ def test_prompt_omits_messages_that_quote_a_secret() -> None:
 
 
 @pytest.mark.parametrize("entry", ENTRY_NAMES)
-def test_each_provider_returns_measured_result(
-    monkeypatch: pytest.MonkeyPatch, entry: str
-) -> None:
+def test_each_provider_returns_measured_result(monkeypatch: pytest.MonkeyPatch, entry: str) -> None:
     http = FakeHttp(monkeypatch, ok_reply(entry))
     result = run(entry)
     assert result.error is None
@@ -198,9 +196,7 @@ def test_ollama_service_down(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize("entry", ENTRY_NAMES)
-def test_timeout_is_reported_without_retries(
-    monkeypatch: pytest.MonkeyPatch, entry: str
-) -> None:
+def test_timeout_is_reported_without_retries(monkeypatch: pytest.MonkeyPatch, entry: str) -> None:
     library = httpx2 if entry == "groq" else httpx
     http = FakeHttp(monkeypatch, lambda _call, _body: library.ReadTimeout("detalle DUMMY"))
     result = run(entry)
@@ -306,7 +302,7 @@ def test_invalid_json_retries_once_and_accumulates() -> None:
     result = run("gemini", response("no es json"), response())
     assert result.raw_json_valid and result.retries == 1
     assert (result.input_tokens, result.output_tokens) == (2000, 1000)
-    assert result.estimated_cost_usd == pytest.approx((2000 * 0.30 + 1000 * 2.50) / 1e6)
+    assert result.estimated_cost_usd == pytest.approx((2000 * 1.50 + 1000 * 9.00) / 1e6)
 
 
 def test_retry_tells_the_model_what_was_wrong() -> None:
@@ -409,7 +405,7 @@ def test_other_error_types_do_not_include_messages() -> None:
 @pytest.mark.parametrize(
     "patch",
     [
-        'import os\\n\\ndef run():\\n    return os.name',
+        "import os\\n\\ndef run():\\n    return os.name",
         '"""Doc.""\\n\\nimport json\\n',
         "# comentario\\nimport os\\nx = 1\n",
     ],

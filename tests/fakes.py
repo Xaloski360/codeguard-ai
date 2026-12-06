@@ -13,8 +13,8 @@ from prompts.audit_prompt import AuditPrompt
 ENV = {
     "GEMINI_API_KEY": "DUMMY-gemini-key",
     "GROQ_API_KEY": "DUMMY-groq-key",
-    "GEMINI_MODEL": "gemini-3.5-flash-lite",
-    "GEMINI_MODEL_ALT": "gemini-3.5-flash",
+    "GEMINI_MODEL": "gemini-3.5-flash",
+    "GEMINI_MODEL_ALT": "gemini-3.5-flash-lite",
     "GROQ_MODEL": "openai/gpt-oss-120b",
     "OLLAMA_MODEL": "qwen2.5-coder:14b",
 }
@@ -119,3 +119,15 @@ class FakeHttp:
             return library.Response(status, json=body, request=request)
 
         return send
+
+
+class RepeatTransport:
+    """Responde siempre lo mismo y cuenta las llamadas (para lotes, benchmark y la interfaz)."""
+
+    def __init__(self, text: str | None = None) -> None:
+        self.text = text
+        self.calls = 0
+
+    def call(self, _prompt: AuditPrompt) -> RawResponse:
+        self.calls += 1
+        return response(self.text)

@@ -50,8 +50,8 @@ Por cada `LineFinding`: `anchor_verified: bool` = `vulnerable_snippet` (ignorand
 ## 4. Tarifas de referencia (USD por 1M tokens, verificadas 2026-11-28)
 | Entrada del router | Modelo (variable) | Entrada | Salida | Nota |
 |---|---|---|---|---|
-| `gemini` | `gemini-3.5-flash-lite` (`GEMINI_MODEL`) | 0.30 | 2.50 | Por defecto. En capa gratuita = $0, pero Google puede usar los datos |
-| `gemini_alt` | `gemini-3.5-flash` (`GEMINI_MODEL_ALT`) | 1.50 | 9.00 | Modo calidad |
+| `gemini` | `gemini-3.5-flash` (`GEMINI_MODEL`) | 1.50 | 9.00 | Por defecto, "calidad". En capa gratuita = $0, pero Google puede usar los datos |
+| `gemini_alt` | `gemini-3.5-flash-lite` (`GEMINI_MODEL_ALT`) | 0.30 | 2.50 | "Económico": en samples/04 el gate lo rechazó 3 veces (prueba real 28-nov) |
 | `groq` | `openai/gpt-oss-120b` (`GROQ_MODEL`) | 0.15 | 0.60 | Open-weights de OpenAI; capa gratuita con límites |
 | `ollama` | `qwen2.5-coder:14b` (`OLLAMA_MODEL`) | 0.00 | 0.00 | Local, sin salida a internet (costo eléctrico no incluido) |
 | (futuro) | `gpt-4o-mini` | 0.15 | 0.60 | Verificar antes de usar |

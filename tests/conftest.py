@@ -20,6 +20,20 @@ CONFIG_VARIABLES = (
 )
 
 
+LOOPBACK_HOSTS = ("127.0.0.1", "::1")
+OLLAMA_PORT = 11434
+_real_connect = socket.socket.connect
+_loopback_allowed = {"on": False}
+
+
+@pytest.fixture
+def allow_loopback() -> Iterator[None]:
+    """AppTest crea un socketpair interno (loopback) para su bucle de eventos en Windows."""
+    _loopback_allowed["on"] = True
+    yield
+    _loopback_allowed["on"] = False
+
+
 @pytest.fixture(autouse=True)
 def isolated_environment(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Falla la prueba que intente conectarse, aunque el código capture la excepción."""
@@ -29,7 +43,13 @@ def isolated_environment(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         attempts.append("conexión")
         raise OSError("Las pruebas no pueden usar la red.")
 
-    monkeypatch.setattr(socket.socket, "connect", refuse)
+    def guarded_connect(sock: socket.socket, address: object) -> None:
+        local = isinstance(address, tuple) and address[0] in LOOPBACK_HOSTS
+        if _loopback_allowed["on"] and local and address[1] != OLLAMA_PORT:
+            return _real_connect(sock, address)
+        refuse()
+
+    monkeypatch.setattr(socket.socket, "connect", guarded_connect)
     monkeypatch.setattr(socket.socket, "connect_ex", refuse)
     monkeypatch.setattr(socket, "create_connection", refuse)
     monkeypatch.setattr(socket, "getaddrinfo", refuse)

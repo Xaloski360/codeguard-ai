@@ -50,10 +50,20 @@ Se evita deliberadamente la sobre-ingeniería (sin microservicios, sin Docker ob
 
 ### Selección de Modelos LLM (Adaptador Unificado, 4 entradas)
 Los nombres de modelo se leen siempre desde `.env`. Probado con las claves del proyecto el 28-nov-2026: `gemini-2.5-flash` da 404 a usuarios nuevos y `llama-3.3-70b-versatile` ya no existe en Groq. Tarifas en USD por 1M de tokens (entrada / salida).
-1. **Gemini 3.5 Flash-Lite** (`GEMINI_MODEL=gemini-3.5-flash-lite`, $\$0.30$ / $\$2.50$): modelo por defecto, vía SDK nativo `google-genai` con *Structured Outputs*.
-2. **Gemini 3.5 Flash** (`GEMINI_MODEL_ALT=gemini-3.5-flash`, $\$1.50$ / $\$9.00$): modo calidad.
+1. **Gemini 3.5 Flash** (`GEMINI_MODEL=gemini-3.5-flash`, $\$1.50$ / $\$9.00$): modelo por defecto ("calidad"), vía SDK nativo `google-genai` con *Structured Outputs*.
+2. **Gemini 3.5 Flash-Lite** (`GEMINI_MODEL_ALT=gemini-3.5-flash-lite`, $\$0.30$ / $\$2.50$): modo "económico".
 3. **GPT-OSS 120B en Groq** (`GROQ_MODEL=openai/gpt-oss-120b`, $\$0.15$ / $\$0.60$): modelo *open-weights* de OpenAI en inferencia rápida, con esfuerzo de razonamiento bajo.
 4. **`qwen2.5-coder:14b` Local** (API nativa de `Ollama`, `http://localhost:11434/api/chat`): alternativa $100\%$ privada *on-premise* (costo $\$0$ por token). *(`gpt-4o-mini` queda como opción futura.)*
+
+#### Decisión de modelo (prueba real 28-nov, samples/04)
+Se ejecutó el mismo archivo (`samples/04_broken_exceptions_batch.py`) con las dos variantes de Gemini 3.5:
+
+| Modelo | Quality Gate | Hallazgos | Seguridad | Anclaje | Latencia | Costo |
+|---|---|---|---|---|---|---|
+| `gemini-3.5-flash-lite` | RECHAZADO 3 veces (último intento: parche con error de sintaxis) | n/a | n/a | 88,9 % | n/a | n/a |
+| `gemini-3.5-flash` | APROBADO | 9 → 0 | 3 → 0 | 100 % | 15 s | ~US$0,036 |
+
+Decisión: `gemini-3.5-flash` es el modelo por defecto ("calidad") y `gemini-3.5-flash-lite` queda como "económico". El Quality Gate no verifica comportamiento: un parche aprobado igualmente requiere revisión humana.
 
 ### Flujo de Ejecución (Pipeline Determinístico)
 

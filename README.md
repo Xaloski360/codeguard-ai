@@ -5,9 +5,8 @@ Plataforma ligera en Python y Streamlit para auditar código Python con LLMs de 
 propietario en chats públicos). Proyecto de la Evaluación 3 de *Aplicaciones de
 Inteligencia Artificial* (INACAP, Primavera 2026).
 
-> **Estado:** en desarrollo. El pipeline completo (DLP, análisis estático, modelo,
-> Quality Gate y registro en SQLite) funciona desde la línea de comandos. La interfaz
-> Streamlit (`app.py`) todavía no existe (Fase 4).
+> **Estado:** Fase 4 implementada: interfaz Streamlit (`app.py`, 4 pestañas), benchmark por
+> consola y reinicio de la base. Arquitectura en [`docs/arquitectura.md`](docs/arquitectura.md).
 
 ## Los 4 pilares (objetivo de diseño)
 
@@ -27,14 +26,14 @@ Inteligencia Artificial* (INACAP, Primavera 2026).
 | 1 | Estructura, dependencias, `.env.example`, `samples/`, `core/schemas.py` | Implementada |
 | 2 | DLP local, analizador estático, Quality Gate determinístico y pruebas | Implementada |
 | 3 | Prompt versionado, router de 4 modelos, Quality Gate de conservación, telemetría SQLite y CLI | Implementada |
-| 4 | Interfaz Streamlit (4 pestañas) y pruebas de extremo a extremo | Pendiente |
+| 4 | Interfaz Streamlit (4 pestañas), benchmark, reset de la base y pruebas | Implementada |
 
 ## Modelos
 
 | Entrada | Variable | Modelo de la plantilla | USD por 1M tokens (entrada / salida) |
 |---|---|---|---|
-| `gemini` | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | 0.30 / 2.50 |
-| `gemini_alt` | `GEMINI_MODEL_ALT` | `gemini-3.5-flash` | 1.50 / 9.00 |
+| `gemini` ("calidad", por defecto) | `GEMINI_MODEL` | `gemini-3.5-flash` | 1.50 / 9.00 |
+| `gemini_alt` ("económico") | `GEMINI_MODEL_ALT` | `gemini-3.5-flash-lite` | 0.30 / 2.50 |
 | `groq` | `GROQ_MODEL` | `openai/gpt-oss-120b` | 0.15 / 0.60 |
 | `ollama` | `OLLAMA_MODEL` | `qwen2.5-coder:14b` (local) | 0 / 0 (sin contar electricidad) |
 
@@ -100,14 +99,47 @@ hallazgos antes y después, los hallazgos del modelo con su anclaje, el veredict
 costo, latencia y el id guardado en `data/codeguard.db`. Código de salida: `0` el modelo
 entregó un reporte válido (aunque el gate lo rechace), `1` no lo entregó, `2` fallo local.
 
+## Ejecutar la interfaz
+
+```powershell
+streamlit run app.py
+```
+
+Pestañas: auditoría trazable (DLP, confirmación, tarjetas, diff, tablero Antes vs. Después,
+Aceptar/Rechazar, reportes JSON y Markdown), auditoría por lotes, benchmark multi-modelo y
+gobernanza LLMOps (historial, totales y línea base manual). La barra lateral indica si cada
+clave está configurada (sin mostrarla) y si Ollama está en línea; un modelo no disponible
+queda deshabilitado. Variable opcional `CODEGUARD_DB_PATH` para usar otra base SQLite.
+
+## Benchmark por consola
+
+```powershell
+python scripts/run_benchmark.py --pause 5
+python scripts/run_benchmark.py --models gemini groq --files samples/01_sql_injection_auth.py
+```
+
+Usa los archivos de `samples/` por defecto, omite (con aviso) los modelos no disponibles y
+guarda un CSV con fecha en `docs/evidencia/`.
+
+## Reiniciar la base de telemetría
+
+```powershell
+python scripts/reset_db.py          # pide confirmación
+python scripts/reset_db.py --yes    # sin preguntar
+python scripts/reset_db.py --db ruta/de/prueba.db
+```
+
+Respalda `data/codeguard.db` como `data/codeguard_YYYYMMDD_HHMMSS.db.bak` y crea una base
+vacía con el esquema. Las bases y los respaldos están ignorados por git.
+
 ## Verificación
 
 Desde la raíz del repo, con el entorno virtual activo:
 
 ```powershell
-python -m compileall -q core prompts scripts tests samples
-python -m ruff check core prompts scripts tests
-python -m bandit -q -r core prompts scripts
+python -m compileall -q core prompts scripts tests samples ui app.py
+python -m ruff check core prompts scripts tests ui app.py
+python -m bandit -q -r core prompts scripts ui app.py
 python -m pytest -q
 ```
 
@@ -213,14 +245,20 @@ y barras invertidas alternadas) tardan de forma cuadrática.
 │   ├── verifier.py         # Quality Gate determinístico
 │   ├── conservation.py     # Funciones, clases y parámetros conservados
 │   ├── anchoring.py        # Anclaje de hallazgos
-│   ├── pipeline.py         # Orquestación única
+│   ├── pipeline.py         # Orquestación única (prepare_audit / run_prepared)
+│   ├── batch.py            # Lotes y benchmark
+│   ├── reports.py          # Reportes JSON/Markdown, CSV y resumen de benchmark
+│   ├── governance.py       # Métricas de gobernanza
+│   ├── availability.py     # Estado de claves y de Ollama
 │   └── telemetry_db.py     # SQLite
+├── app.py                # Interfaz Streamlit
+├── ui/                   # Pestañas de la interfaz
 ├── prompts/              # Prompt versionado
-├── scripts/              # CLI de prueba
+├── scripts/              # CLI: run_audit, run_benchmark, reset_db
 ├── samples/              # 5 scripts vulnerables de prueba
 ├── tests/                # Pruebas con pytest
 ├── data/                 # Base SQLite local; su contenido no se versiona
-├── docs/                 # Plan de desarrollo
+├── docs/                 # Plan, arquitectura y evidencia (CSV de benchmark)
 ├── .env.example
 ├── pytest.ini
 ├── requirements.txt

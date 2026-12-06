@@ -43,6 +43,15 @@ ENTRIES: dict[str, tuple[Provider, str]] = {
     "ollama": ("ollama", "OLLAMA_MODEL"),
 }
 
+# Etiqueta que ve el usuario (decisión del 28-nov: flash aprobó el gate en samples/04 y
+# flash-lite no, por eso flash es el defecto "calidad").
+ENTRY_LABELS: dict[str, str] = {
+    "gemini": "Gemini (calidad, por defecto)",
+    "gemini_alt": "Gemini (económico)",
+    "groq": "Groq (GPT-OSS 120B)",
+    "ollama": "Ollama (local)",
+}
+
 MAX_JSON_RETRIES = 1
 RATE_LIMIT_WAITS = (5.0, 15.0)  # segundos; acotado para no colgar una demo
 MAX_RETRY_AFTER = 30.0
@@ -202,6 +211,11 @@ def _call_loop(
 def _load_environment() -> Mapping[str, str]:
     load_dotenv(ENV_PATH, override=False)  # las variables del proceso tienen prioridad
     return os.environ
+
+
+def load_environment() -> Mapping[str, str]:
+    """Variables del proceso más `.env` (la usa también la interfaz para mostrar el estado)."""
+    return _load_environment()
 
 
 def _passed_dlp(scrubbed: object) -> bool:

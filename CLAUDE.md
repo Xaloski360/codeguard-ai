@@ -2,7 +2,8 @@
 
 ## Propósito
 Plataforma empresarial ligera (Python + Streamlit) para auditar código Python con LLMs de forma **segura, determinística y trazable**, eliminando el "Shadow AI". Evaluación 3 (30%) de *Aplicaciones de IA*, INACAP Primavera 2026.
-- Modelos: `gemini-2.5-flash` (Google AI Studio, por defecto), `llama-3.3-70b-versatile` (Groq), `qwen2.5-coder` local vía Ollama (`http://localhost:11434/v1`, modelo en `OLLAMA_MODEL`). Opcional: `gpt-4o-mini`.
+- Modelos (nombres reales siempre desde `.env`): `gemini` = `gemini-3.5-flash` (Google AI Studio, por defecto, "calidad"), `gemini_alt` = `gemini-3.5-flash-lite` ("económico"), `groq` = `openai/gpt-oss-120b`, `ollama` = `qwen2.5-coder:14b` local (`http://localhost:11434`, modelo en `OLLAMA_MODEL`). Opcional: `gpt-4o-mini`.
+- El Quality Gate no verifica comportamiento; la revisión humana es obligatoria.
 - Fuente de verdad: `docs/plan_desarrollo_llm.md`. Pauta: `TerceaEvaluacionAppInteligenciaArtificial2026.docx` (local, **excluida de git**). No modificar ni borrar ninguno de los dos.
 - Repo: https://github.com/Xaloski360/codeguard-ai (público, sin licencia = todos los derechos reservados). La app vive en la **raíz del repo**; todos los comandos se ejecutan desde la raíz.
 - Repo público: nunca commitear `.env`, bases SQLite, el `.docx` ni claves con formato real (GitHub push protection bloquea el push).
