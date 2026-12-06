@@ -8,26 +8,65 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 
+import pandas as pd
 import plotly.graph_objects as go
 import plotly.io as pio
 import streamlit as st
 
-# Tokens del deck de defensa (los mismos valores que ui/style.css y .streamlit/config.toml).
-PAPER, PANEL, SOFT, BORDER, GRID = "#FAFAF8", "#FFFFFF", "#F1F1EE", "#E1E2E5", "#E1E2E5"
-INK, BODY, MUTED, STEEL = "#1E2329", "#4A4F57", "#6B7078", "#55595F"
+# Tokens del deck de defensa. Dos juegos (claro/oscuro) que ui/style.css consume como variables
+# CSS ``--cg-*``; los mismos valores base viven en .streamlit/config.toml.
 BRAND_RED = "#C8102E"  # solo marca: barra superior, pestaña activa, paso actual, regla de avisos
 FONT = "Open Sans, Arial, sans-serif"
 
-SEVERITY_COLORS = {"CRITICAL": "#9B1C1C", "HIGH": "#B4540A", "MEDIUM": "#8A6A00", "LOW": "#2F5D8A"}
+LIGHT_TOKENS = {
+    "paper": "#FAFAF8", "panel": "#FFFFFF", "soft": "#F1F1EE", "border": "#E1E2E5",
+    "node": "#C9CBCE", "ink": "#1E2329", "body": "#4A4F57", "muted": "#6B7078",
+    "steel": "#55595F", "inverse": "#FFFFFF", "btn-hover": "#3A4048", "focus": "#2F5D8A",
+    "ok-bg": "#E7F3EC", "ok-fg": "#1E6B45", "bad-bg": "#FBEAEA", "bad-fg": "#9B1C1C",
+    "warn-bg": "#FFF4D6", "warn-fg": "#7A5A00", "na-bg": "#F1F1EE", "na-fg": "#55595F",
+    "diff-add": "#E7F3EC", "diff-del": "#FBEAEA", "ok-dot": "#1E6B45",
+    "sev-critical": "#9B1C1C", "sev-high": "#B4540A", "sev-medium": "#8A6A00", "sev-low": "#2F5D8A",
+}  # fmt: skip
+DARK_TOKENS = {
+    "paper": "#1E2329", "panel": "#262B31", "soft": "#2C3138", "border": "#3A3F46",
+    "node": "#4A5058", "ink": "#F4F4F2", "body": "#B8BCC2", "muted": "#B8BCC2",
+    "steel": "#B8BCC2", "inverse": "#1E2329", "btn-hover": "#DADAD6", "focus": "#8DB3D9",
+    "ok-bg": "#1F3A2C", "ok-fg": "#7FD1A3", "bad-bg": "#3D2222", "bad-fg": "#F2A3A3",
+    "warn-bg": "#3A3220", "warn-fg": "#F0CF7A", "na-bg": "#2C3138", "na-fg": "#B8BCC2",
+    "diff-add": "#1F3A2C", "diff-del": "#3D2222", "ok-dot": "#7FD1A3",
+    "sev-critical": "#F2A3A3", "sev-high": "#F5B27A", "sev-medium": "#F0CF7A", "sev-low": "#8DB3D9",
+}  # fmt: skip
+
+# Colores como variables CSS: sirven en estilos en línea y cambian solos con el tema.
+SEVERITY_COLORS = {
+    "CRITICAL": "var(--cg-sev-critical)", "HIGH": "var(--cg-sev-high)",
+    "MEDIUM": "var(--cg-sev-medium)", "LOW": "var(--cg-sev-low)",
+}  # fmt: skip
 SEVERITY_ORDER = {name: index for index, name in enumerate(SEVERITY_COLORS)}
 
-# Un color fijo por modelo, igual en todos los gráficos (entrada del router -> color).
+# Un color fijo por modelo, igual en todos los gráficos y en ambos temas (entrada -> color).
 ENTRY_COLORS = {
     "gemini": "#2F5D8A", "gemini_alt": "#8DB3D9", "groq": "#B4540A", "ollama": "#1E6B45",
 }  # fmt: skip
 _FALLBACK = ("#6B7078", "#A9ADB3", "#4A4F57", "#C9CBCE")  # grises: sin rojo de marca
-
+MUTED = LIGHT_TOKENS["muted"]
+# Par de grises para series sin modelo (Entrada/Salida, Manual/Máquina), legible en cada tema.
 CSS_PATH = Path(__file__).with_name("style.css")
+# Par de grises para series sin modelo (Entrada/Salida, Manual/Máquina): legible en ambos temas.
+SERIES_GRAYS = ("#6B7078", "#A9ADB3")
+
+
+def css_variables() -> str:
+    """Variables --cg-* con ``light-dark()``: el navegador elige según el tema activo de Streamlit.
+
+    Streamlit fija ``color-scheme`` en ``.stApp`` al cambiar de tema, así el CSS sigue el menú
+    ⋮ → Settings sin depender de ``st.context.theme`` (que llega con retraso).
+    """
+    pairs = "".join(
+        f"--cg-{name}:light-dark({light},{DARK_TOKENS[name]});"
+        for name, light in LIGHT_TOKENS.items()
+    )
+    return f".stApp{{{pairs}--cg-red:{BRAND_RED};}}"
 
 
 def esc(value: object) -> str:
@@ -36,7 +75,8 @@ def esc(value: object) -> str:
 
 
 def inject_css() -> None:
-    st.markdown(f"<style>{CSS_PATH.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
+    css = css_variables() + CSS_PATH.read_text(encoding="utf-8")
+    st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
 
 
 def render_html(markup: str) -> None:
@@ -113,28 +153,71 @@ def color_map(names: list[str], models: Mapping[str, str] | None = None) -> dict
 
 # --- Plotly ---------------------------------------------------------------------------------
 
-_AXIS = {"gridcolor": GRID, "linecolor": GRID, "zerolinecolor": GRID,
-         "tickfont": {"color": BODY}, "title": {"font": {"color": BODY}}}  # fmt: skip
+# Plantilla neutra; ui/style.css recolorea texto, grilla y etiquetas flotantes según el tema.
 TEMPLATE = go.layout.Template(
     layout=go.Layout(
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font={"color": BODY, "family": FONT, "size": 13},
-        xaxis=_AXIS,
-        yaxis=_AXIS,
-        legend={"font": {"color": BODY}, "bgcolor": "rgba(0,0,0,0)", "orientation": "h",
-                "y": 1.12, "x": 0},
+        font={"color": LIGHT_TOKENS["body"], "family": FONT, "size": 13},
+        legend={"bgcolor": "rgba(0,0,0,0)", "orientation": "h", "y": 1.12, "x": 0},
         margin={"l": 50, "r": 20, "t": 50, "b": 50},
-        hoverlabel={"bgcolor": PANEL, "font": {"color": INK, "family": FONT}, "bordercolor": GRID},
     )
 )  # fmt: skip
 pio.templates["codeguard"] = TEMPLATE
 
 
 def style_figure(fig: go.Figure) -> go.Figure:
-    """Gráfico sin título interno: el título va como subtítulo de sección (``chart_title``)."""
-    fig.update_layout(template="codeguard", height=320, title=None)
+    """Gráfico sin título interno (va como subtítulo de sección)."""
+    fig.update_layout(
+        template="codeguard",
+        height=320,
+        title=None,
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+    )
     return fig
+
+
+def show_plot(figure: go.Figure) -> None:
+    # theme=None: la plantilla propia manda; el tema de Streamlit no la pisa.
+    st.plotly_chart(figure, width="stretch", theme=None)
+
+
+# --- Tablas ----------------------------------------------------------------------------------
+
+
+def data_table(frame: pd.DataFrame, digits: Mapping[str, int] | None = None) -> None:
+    """Tabla propia: coma decimal, scroll horizontal visible y colores del tema activo.
+
+    ``digits`` fija los decimales por columna; los enteros y el texto salen tal cual.
+    """
+    digits = digits or {}
+    head = "".join(
+        f'<th class="{"num" if _is_number_column(frame[c]) else ""}">{esc(c)}</th>'
+        for c in frame.columns
+    )
+    body = []
+    for row in frame.itertuples(index=False):
+        cells = []
+        for column, value in zip(frame.columns, row, strict=True):
+            numeric = _is_number_column(frame[column])
+            if pd.isna(value):
+                text = "—"
+            elif numeric:
+                text = num(float(value), digits.get(column, 0))
+            else:
+                text = esc(value).replace("$", "&#36;")  # '$' abriría LaTeX en Markdown
+            cells.append(f'<td class="{"num" if numeric else ""}">{text}</td>')
+        body.append(f"<tr>{''.join(cells)}</tr>")
+    render_html(
+        f'<div class="cg-scroll" tabindex="0" role="region" aria-label="Tabla de resultados">'
+        f'<table class="cg-table cg-wide"><thead><tr>{head}</tr></thead>'
+        f"<tbody>{''.join(body)}</tbody></table></div>"
+    )
+
+
+def _is_number_column(series: pd.Series) -> bool:
+    return pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series)
 
 
 def chart_title(text: str) -> None:

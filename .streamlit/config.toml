@@ -1,13 +1,22 @@
-[theme]
-base = "light"
+# Dos paletas; el menú ⋮ → Settings elige Sistema / Claro / Oscuro.
+[theme.light]
 primaryColor = "#1E2329"
 backgroundColor = "#FAFAF8"
 secondaryBackgroundColor = "#F1F1EE"
 textColor = "#1E2329"
+borderColor = "#E1E2E5"
+font = "sans serif"
+
+[theme.dark]
+primaryColor = "#F4F4F2"
+backgroundColor = "#1E2329"
+secondaryBackgroundColor = "#2C3138"
+textColor = "#F4F4F2"
+borderColor = "#3A3F46"
 font = "sans serif"
 
 [client]
-toolbarMode = "minimal"
+toolbarMode = "viewer"
 
 [browser]
 gatherUsageStats = false

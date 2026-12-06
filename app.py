@@ -8,7 +8,7 @@ from ui import tab_audit, tab_batch, tab_benchmark, tab_governance
 from ui.common import get_db_path, get_statuses, refresh_ollama
 from ui.theme import esc, hero, inject_css, render_html
 
-READY_DOT, OFF_DOT = "#1E6B45", "#6B7078"
+READY_DOT, OFF_DOT = "var(--cg-ok-dot)", "var(--cg-muted)"  # variables CSS: siguen el tema
 
 
 def _state(status: EntryStatus) -> str:

@@ -11,7 +11,7 @@ from core.reports import outcome_row
 from ui.common import pick_entry, pick_many_sources
 from ui.export import excel_csv_bytes
 from ui.frames import detail_frame, show_kpis
-from ui.theme import empty_state
+from ui.theme import data_table, empty_state
 
 ROWS = "batch_rows"
 
@@ -49,7 +49,7 @@ def render(statuses: dict[str, EntryStatus], db_path: Path) -> None:
         return
     show_kpis(rows)
     frame, config = detail_frame(rows)
-    st.dataframe(frame, hide_index=True, column_config=config)
+    data_table(frame, config)
     st.download_button(
         "Exportar CSV (Excel)", excel_csv_bytes(rows), file_name="lote.csv", mime="text/csv"
     )

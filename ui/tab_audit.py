@@ -9,7 +9,7 @@ from core.llm_router import ENTRY_LABELS, load_environment
 from core.pipeline import PreparedAudit, prepare_audit, run_prepared
 from ui.common import pick_entry, pick_single_source, source_id
 from ui.results import issues_table, render_outcome
-from ui.theme import empty_state, esc, render_html, stepper
+from ui.theme import data_table, empty_state, esc, render_html, stepper
 
 PREPARED = "single_prepared"
 SOURCE_ID = "single_source_id"
@@ -66,7 +66,7 @@ def _render_dlp(prepared: PreparedAudit) -> None:
         f"Ruff {prepared.before.ruff_issues}"
     )
     if prepared.before.issues:
-        st.dataframe(issues_table(prepared.before), hide_index=True)
+        data_table(issues_table(prepared.before))
 
 
 def _privacy_note(entry: str | None, statuses: dict[str, EntryStatus]) -> None:

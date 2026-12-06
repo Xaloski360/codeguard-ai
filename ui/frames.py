@@ -6,11 +6,10 @@ from typing import Any
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
-import streamlit as st
 
 from core.llm_router import ENTRY_LABELS
 from ui.export import ROW_HEADERS
-from ui.theme import chart_title, kpi_panel, money, num, style_figure
+from ui.theme import chart_title, kpi_panel, money, num, show_plot, style_figure
 
 DETAIL_COLUMNS = (
     "file", "model", "secrets_redacted", "issues_before", "issues_after", "reduced_pct",
@@ -25,17 +24,15 @@ SUMMARY_HEADERS = {
     "gate_pass_pct": "Aprobación del gate (%)", "avg_anchor_pct": "Anclaje prom. (%)",  # nosec B105 (falso positivo: 'pass' de pass-rate, no es una contraseña)
     "json_valid_pct": "JSON válido (%)",
 }  # fmt: skip
-_PCT = st.column_config.NumberColumn(format="%.1f")
-_INT = st.column_config.NumberColumn(format="%d")
-_COST = st.column_config.NumberColumn(format="%.4f")
+_PCT, _INT, _COST = 1, 0, 4  # decimales por tipo de columna (coma decimal en data_table)
 
 
 def _mark(value: Any) -> str:
     return "no aplica" if value is None else ("Aprobado" if value else "Rechazado")
 
 
-def detail_frame(rows: Sequence[Mapping[str, Any]]) -> tuple[pd.DataFrame, dict]:
-    """Detalle por archivo con el gate como texto (Aprobado/Rechazado) y formato por columna."""
+def detail_frame(rows: Sequence[Mapping[str, Any]]) -> tuple[pd.DataFrame, dict[str, int]]:
+    """Detalle por archivo con el gate como texto (Aprobado/Rechazado) y decimales por columna."""
     frame = pd.DataFrame(rows)[list(DETAIL_COLUMNS)]
     for column in ("gate_passed", "json_valid"):
         frame[column] = frame[column].map(_mark)
@@ -48,7 +45,7 @@ def detail_frame(rows: Sequence[Mapping[str, Any]]) -> tuple[pd.DataFrame, dict]
     return frame.rename(columns=ROW_HEADERS), config
 
 
-def summary_frame(summary: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+def summary_frame(summary: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, int]]:
     frame = summary.assign(entry=summary["entry"].map(ENTRY_LABELS))
     config = {
         SUMMARY_HEADERS[key]: cfg
@@ -100,4 +97,4 @@ def bar_chart(
 def show_chart(figure: go.Figure) -> None:
     """Subtítulo de sección + gráfico (el título nunca va dentro del gráfico)."""
     chart_title(str(figure.layout.meta or ""))
-    st.plotly_chart(figure, width="stretch")
+    show_plot(figure)

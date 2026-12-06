@@ -10,7 +10,18 @@ from core.batch import list_samples
 from core.governance import compute_governance, filter_rows, manual_vs_assisted
 from ui.common import get_statuses
 from ui.frames import bar_chart, show_chart
-from ui.theme import chart_title, color_map, empty_state, kpi_panel, money, num, style_figure
+from ui.theme import (
+    chart_title,
+    color_map,
+    data_table,
+    empty_state,
+    kpi_panel,
+    money,
+    num,
+    SERIES_GRAYS,
+    show_plot,
+    style_figure,
+)
 from core.telemetry_db import fetch_audits, fetch_baselines, save_manual_baseline
 
 ALL = "Todos"
@@ -39,21 +50,19 @@ def _mark(value: object) -> str:
 def _history(rows: list[dict]) -> None:
     frame = pd.DataFrame(rows)[list(HISTORY_COLUMNS)]
     single = frame["run_mode"] == "single"
+    frame["id"] = frame["id"].astype(str)  # sin separador de miles
     frame["gate_passed"] = frame["gate_passed"].map(_mark)
     frame["human_decision"] = [
         DECISION_TEXT.get(decision, "—") if is_single else "no aplica"
         for decision, is_single in zip(frame["human_decision"], single, strict=True)
     ]
     frame["run_mode"] = frame["run_mode"].map(lambda m: MODE_LABELS.get(m, m))
-    config = {
-        HISTORY_HEADERS[key]: cfg
-        for key, cfg in (
-            ("issues_reduced_pct", st.column_config.NumberColumn(format="%.1f")),
-            ("anchor_accuracy_pct", st.column_config.NumberColumn(format="%.1f")),
-            ("estimated_cost_usd", st.column_config.NumberColumn(format="%.4f")),
-        )
+    digits = {
+        HISTORY_HEADERS[key]: places
+        for key, places in (("issues_reduced_pct", 1), ("anchor_accuracy_pct", 1),
+                            ("estimated_cost_usd", 4))
     }  # fmt: skip
-    st.dataframe(frame.rename(columns=HISTORY_HEADERS), hide_index=True, column_config=config)
+    data_table(frame.rename(columns=HISTORY_HEADERS), digits)
 
 
 def _model_charts(rows: list[dict], gate_by_model: list[dict]) -> None:
@@ -141,11 +150,13 @@ def _manual_chart(audits: list[dict], baselines: list[dict]) -> None:
     chart_title("Manual frente a tiempo de máquina, sin revisión humana (minutos)")
     figure = px.bar(
         frame, x="file", y="minutos", color="modo", barmode="group",
-        color_discrete_map={"Manual": "#55595F", "Máquina (sin revisión humana)": "#A9ADB3"},
+        color_discrete_map=dict(
+            zip(("Manual", "Máquina (sin revisión humana)"), SERIES_GRAYS, strict=True)
+        ),
         labels={"file": "Archivo", "minutos": "Minutos", "modo": "Modo"},
     )  # fmt: skip
     figure.update_layout(legend_title_text="")
-    st.plotly_chart(style_figure(figure), width="stretch")
+    show_plot(style_figure(figure))
     counts = ", ".join(f"{c['file']}: {c['assisted_count']}" for c in comparison)
     st.caption(f"Auditorías con gate aprobado promediadas por archivo: {counts}.")
 

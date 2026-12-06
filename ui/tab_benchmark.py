@@ -12,7 +12,7 @@ from core.reports import outcome_row, summarize_benchmark
 from ui.common import pick_many_sources
 from ui.export import excel_csv_bytes
 from ui.frames import bar_chart, detail_frame, show_chart, show_kpis, summary_frame
-from ui.theme import color_map, empty_state
+from ui.theme import color_map, data_table, empty_state, SERIES_GRAYS
 
 ROWS = "benchmark_rows"
 SINGLE_METRICS = (
@@ -35,7 +35,7 @@ def _charts(summary: pd.DataFrame) -> None:
     tokens["tipo"] = tokens["tipo"].map({"input_tokens": "Entrada", "output_tokens": "Salida"})
     token_fig = bar_chart(
         tokens, "model_label", "tokens", "Tokens de entrada y salida", "Tokens",
-        {"Entrada": "#55595F", "Salida": "#A9ADB3"}, color="tipo",
+        dict(zip(("Entrada", "Salida"), SERIES_GRAYS, strict=True)), color="tipo",
     )  # fmt: skip
     token_fig.update_layout(barmode="group", legend_title_text="")
     figures = [token_fig]
@@ -94,11 +94,11 @@ def render(statuses: dict[str, EntryStatus], db_path: Path) -> None:
     summary = pd.DataFrame(summarize_benchmark(rows))
     st.markdown("#### Resumen por modelo")
     summary_view, summary_config = summary_frame(summary)
-    st.dataframe(summary_view, hide_index=True, column_config=summary_config)
+    data_table(summary_view, summary_config)
     _charts(summary)
     st.markdown("#### Detalle por archivo")
     detail, config = detail_frame(rows)
-    st.dataframe(detail, hide_index=True, column_config=config)
+    data_table(detail, config)
     st.download_button(
         "Exportar CSV (Excel)", excel_csv_bytes(rows), file_name="benchmark.csv", mime="text/csv"
     )
