@@ -41,8 +41,9 @@ def test_app_loads_with_all_keys_missing(app_env: Path) -> None:
     at = new_app().run()
     assert not at.exception
     assert len(at.tabs) == 4
-    captions = [item.value for item in at.sidebar.caption]
-    assert "Clave configurada: no" in captions and "Ollama: apagado" in captions
+    sidebar = " ".join(item.value for item in at.sidebar.markdown)
+    assert "Clave configurada: no" in sidebar and "Falta OLLAMA_MODEL" in sidebar
+    assert "Sin configurar" in sidebar
     assert any("no verifica comportamiento" in item.value for item in at.warning)
 
 
@@ -62,7 +63,10 @@ def test_dlp_confirm_result_and_rerun_does_not_call_model_again(
 
     button(at, "2. Confirmar envío al modelo").click().run()
     assert not at.exception and transport.calls == 1
-    assert any("Quality Gate" in item.value for item in (*at.success, *at.error))
+    assert any(
+        "cg-verdict" in item.value and ("APROBADO" in item.value or "RECHAZADO" in item.value)
+        for item in at.markdown
+    )
 
     at.run()  # un rerun cualquiera
     at.run()

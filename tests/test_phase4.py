@@ -175,7 +175,11 @@ def test_run_benchmark_script_writes_dated_csv(tmp_path: Path) -> None:
         now=datetime(2026, 12, 1, 10, 30, 5),
     )  # fmt: skip
     assert path.name == "benchmark_20261201_103005.csv" and len(rows) == 2
-    assert len(list(csv.DictReader(path.open(encoding="utf-8")))) == 2
+    raw = path.read_bytes()
+    assert raw.startswith(bytes([0xEF, 0xBB, 0xBF]))  # BOM: Excel respeta tildes y flechas
+    text = path.read_text(encoding="utf-8-sig")
+    parsed = list(csv.DictReader(text.splitlines(), delimiter=";"))
+    assert len(parsed) == 2 and "Archivo" in parsed[0] and "Costo estimado (USD)" in parsed[0]
 
 
 def test_run_benchmark_skips_unavailable_entries() -> None:
@@ -225,6 +229,18 @@ def test_governance_metrics_and_filters(tmp_path: Path) -> None:
     assert len(filter_rows(rows, mode="batch")) == 1
     assert filter_rows(rows, model="nada") == []
     assert compute_governance([])["total_cost_usd"] is None
+
+
+def test_governance_ignores_unexpected_human_decisions() -> None:
+    base = {"model_name": "m", "run_mode": "single", "secrets_redacted": 0, "gate_passed": 1,
+            "estimated_cost_usd": None}  # fmt: skip
+    rows = [
+        {**base, "human_decision": "accepted"},
+        {**base, "human_decision": None},
+        {**base, "human_decision": "otra-cosa"},
+        dict(base),  # sin la clave
+    ]
+    assert compute_governance(rows)["decisions"] == {"pending": 0, "accepted": 1, "rejected": 0}
 
 
 def test_human_decision_is_saved(tmp_path: Path) -> None:

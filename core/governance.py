@@ -54,7 +54,9 @@ def compute_governance(rows: Sequence[Row]) -> dict[str, Any]:
     costs = [row["estimated_cost_usd"] for row in rows if row["estimated_cost_usd"] is not None]
     decisions = {"pending": 0, "accepted": 0, "rejected": 0}
     for row in rows:
-        decisions[row["human_decision"]] += 1
+        decision = row.get("human_decision")
+        if decision in decisions:  # valores inesperados (NULL, texto nuevo) no rompen el conteo
+            decisions[decision] += 1
     return {
         "audits": len(rows),
         "secrets_intercepted": count_secrets_once(rows),

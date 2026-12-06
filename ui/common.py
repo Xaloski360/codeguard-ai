@@ -89,17 +89,36 @@ def pick_single_source(key: str) -> SourceFile | None:
     return sources[0] if sources else None
 
 
+def _code_digest(source: SourceFile) -> str:
+    normalized = source.code.replace(chr(13) + chr(10), chr(10)).strip()  # CRLF = LF
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
 def pick_many_sources(key: str) -> list[SourceFile]:
-    """Varios archivos: subidos y/o todos los samples."""
+    """Varios archivos: subidos y/o todos los samples, sin repetir contenido idéntico."""
     use_samples = st.checkbox("Usar todos los ejemplos (samples/)", value=True, key=f"{key}_all")
     uploaded = st.file_uploader(
         "Sube archivos .py", type=["py"], accept_multiple_files=True, key=f"{key}_upload"
     )
-    sources = _uploaded_sources(list(uploaded or []))
+    candidates = _uploaded_sources(list(uploaded or []))
     if use_samples:
         samples, problems = load_sources(list_samples())
         for message in problems:
             st.warning(message)
-        sources = samples + sources
+        candidates = samples + candidates  # los samples van primero: gana el original
+    sources: list[SourceFile] = []
+    seen: set[str] = set()
+    repeated: list[str] = []
+    for source in candidates:
+        digest = _code_digest(source)
+        if digest in seen:
+            repeated.append(source.name)
+        else:
+            seen.add(digest)
+            sources.append(source)
+    if repeated:
+        st.info(
+            "Se omitió contenido repetido (mismo código ya seleccionado): " + ", ".join(repeated)
+        )
     st.caption(f"{len(sources)} archivo(s) seleccionados.")
     return sources

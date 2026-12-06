@@ -18,8 +18,9 @@ from core.availability import check_ollama, entry_statuses  # noqa: E402
 from core.batch import SourceFile, list_samples, load_sources, run_many  # noqa: E402
 from core.llm_providers import Transport  # noqa: E402
 from core.llm_router import ENTRIES, load_environment  # noqa: E402
-from core.reports import outcome_row, rows_to_csv, summarize_benchmark  # noqa: E402
+from core.reports import outcome_row, summarize_benchmark  # noqa: E402
 from core.telemetry_db import DEFAULT_DB_PATH  # noqa: E402
+from ui.export import excel_csv  # noqa: E402
 
 EVIDENCE_DIR = ROOT / "docs" / "evidencia"
 
@@ -56,7 +57,8 @@ def run_benchmark(
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = (now or datetime.now()).strftime("%Y%m%d_%H%M%S")
     path = out_dir / f"benchmark_{stamp}.csv"
-    path.write_text(rows_to_csv(rows), encoding="utf-8", newline="")
+    # Para Excel en español: ";", coma decimal, encabezados en español y BOM (el texto ya lo trae).
+    path.write_text(excel_csv(rows), encoding="utf-8", newline="")
     return path, rows
 
 
