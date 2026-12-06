@@ -42,9 +42,9 @@ def test_app_loads_with_all_keys_missing(app_env: Path) -> None:
     assert not at.exception
     assert len(at.tabs) == 4
     sidebar = " ".join(item.value for item in at.sidebar.markdown)
-    assert "Clave configurada: no" in sidebar and "Falta OLLAMA_MODEL" in sidebar
-    assert "Sin configurar" in sidebar
-    assert any("no verifica comportamiento" in item.value for item in at.warning)
+    assert "Falta GEMINI_API_KEY" in sidebar and "Falta OLLAMA_MODEL" in sidebar
+    assert "Sin clave" in sidebar
+    assert any("mide errores, no comportamiento" in item.value for item in at.markdown)
 
 
 def test_dlp_confirm_result_and_rerun_does_not_call_model_again(
@@ -56,15 +56,16 @@ def test_dlp_confirm_result_and_rerun_does_not_call_model_again(
     monkeypatch.setattr(llm_router, "create_transport", lambda *_args, **_kwargs: transport)
 
     at = new_app().run()
-    assert not at.exception and not has_button(at, "2. Confirmar envío al modelo")
-    button(at, "1. Aplicar DLP y revisar").click().run()
+    assert not at.exception and not has_button(at, "Enviar código sanitizado al modelo")
+    button(at, "Aplicar DLP y revisar").click().run()
     assert not at.exception and transport.calls == 0  # el DLP no envía nada
-    assert any(item.label == "Datos sensibles redactados" for item in at.metric)
+    assert any("datos sensibles redactados" in item.value for item in at.markdown)
 
-    button(at, "2. Confirmar envío al modelo").click().run()
+    button(at, "Enviar código sanitizado al modelo").click().run()
     assert not at.exception and transport.calls == 1
     assert any(
-        "cg-verdict" in item.value and ("APROBADO" in item.value or "RECHAZADO" in item.value)
+        "cg-verdict" in item.value
+        and ("Quality Gate aprobado" in item.value or "Quality Gate rechazado" in item.value)
         for item in at.markdown
     )
 
@@ -81,11 +82,11 @@ def test_dlp_confirm_result_and_rerun_does_not_call_model_again(
 
 def test_unavailable_model_disables_confirmation(app_env: Path) -> None:
     at = new_app().run()
-    button(at, "1. Aplicar DLP y revisar").click().run()
+    button(at, "Aplicar DLP y revisar").click().run()
     assert not at.exception
     assert (
-        not has_button(at, "2. Confirmar envío al modelo")
-        or button(at, "2. Confirmar envío al modelo").disabled
+        not has_button(at, "Enviar código sanitizado al modelo")
+        or button(at, "Enviar código sanitizado al modelo").disabled
     )
     assert any("no está disponible" in item.value for item in at.warning)
 

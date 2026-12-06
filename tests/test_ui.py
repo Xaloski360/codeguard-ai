@@ -28,6 +28,12 @@ def test_escape_neutralizes_html_from_models() -> None:
     assert esc('<img src=x onerror="a()">') == "&lt;img src=x onerror=&quot;a()&quot;&gt;"
 
 
+def test_escape_pre_keeps_newlines_as_entities() -> None:
+    from ui.results import esc_pre
+
+    assert esc_pre("<script>" + chr(10) + "x") == "&lt;script&gt;&#10;x"
+
+
 def test_model_colors_are_stable_and_distinct() -> None:
     names = [
         "gemini-3.5-flash",
@@ -64,9 +70,13 @@ def audited_app(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> AppTest:
     transport = RepeatTransport(report_json("x = 1\n", [finding(1, "x")]))
     monkeypatch.setattr(llm_router, "create_transport", lambda *_a, **_k: transport)
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
-    next(b for b in at.button if b.label == "1. Aplicar DLP y revisar").click().run()
-    next(b for b in at.button if b.label == "2. Confirmar envío al modelo").click().run()
+    next(b for b in at.button if b.label == "Aplicar DLP y revisar").click().run()
+    next(b for b in at.button if b.label == "Enviar código sanitizado al modelo").click().run()
     return at
+
+
+def _registered(at: AppTest, decision: str) -> bool:
+    return any(f"Decisión registrada: {decision}" in m.value for m in at.markdown)
 
 
 def _click(at: AppTest, label: str) -> None:
@@ -76,7 +86,7 @@ def _click(at: AppTest, label: str) -> None:
 def test_changing_a_decision_asks_for_confirmation(audited_app: AppTest, tmp_path: Path) -> None:
     at = audited_app
     _click(at, "Aceptar parche")
-    assert any(b.label == "✓ Parche aceptado" for b in at.button)
+    assert _registered(at, "aceptado")
     _click(at, "Rechazar parche")  # pide confirmación: aún no cambia nada
     assert any("¿Cambiar la decisión" in w.value for w in at.warning)
     rows, _ = fetch_audits(tmp_path / "ui.db")
@@ -87,12 +97,13 @@ def test_changing_a_decision_asks_for_confirmation(audited_app: AppTest, tmp_pat
     _click(at, "Sí, cambiar decisión")
     rows, _ = fetch_audits(tmp_path / "ui.db")
     assert rows[0]["human_decision"] == "rejected"
-    assert any(b.label == "✓ Parche rechazado" for b in at.button)
+    assert _registered(at, "rechazado")
 
 
 def test_stepper_marks_decision_step_after_result(audited_app: AppTest) -> None:
     html = " ".join(m.value for m in audited_app.markdown)
-    assert 'class="cg-step current"' in html and "Decisión humana" in html
+    assert 'class="cg-step current"' in html and "Decisión" in html
+    assert "DUMMY-gemini-key" not in html
 
 
 def test_duplicate_upload_of_a_sample_is_not_counted_twice() -> None:

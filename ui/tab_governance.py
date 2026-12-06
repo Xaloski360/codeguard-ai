@@ -9,8 +9,8 @@ import streamlit as st
 from core.batch import list_samples
 from core.governance import compute_governance, filter_rows, manual_vs_assisted
 from ui.common import get_statuses
-from ui.frames import bar_chart
-from ui.theme import color_map, empty_state, kpi_row, money, num, style_figure
+from ui.frames import bar_chart, show_chart
+from ui.theme import chart_title, color_map, empty_state, kpi_panel, money, num, style_figure
 from core.telemetry_db import fetch_audits, fetch_baselines, save_manual_baseline
 
 ALL = "Todos"
@@ -33,7 +33,7 @@ SECRETS_HELP = (
 
 
 def _mark(value: object) -> str:
-    return "—" if value is None else ("✅" if value else "❌")
+    return "no aplica" if value is None else ("Aprobado" if value else "Rechazado")
 
 
 def _history(rows: list[dict]) -> None:
@@ -78,13 +78,14 @@ def _model_charts(rows: list[dict], gate_by_model: list[dict]) -> None:
                   "Milisegundos (ms)", colors),
     ]  # fmt: skip
     for column, figure in zip(st.columns(len(figures)), figures, strict=True):
-        column.plotly_chart(figure, width="stretch")
+        with column:
+            show_chart(figure)
 
 
 def _totals(rows: list[dict]) -> None:
     data = compute_governance(rows)
     gate_ok = sum(bool(row["gate_passed"]) for row in rows) / len(rows) * 100
-    kpi_row(
+    kpi_panel(
         [
             ("Auditorías", str(data["audits"]), "Ejecuciones registradas en SQLite"),
             ("Datos sensibles interceptados (1 vez por archivo)",
@@ -93,18 +94,18 @@ def _totals(rows: list[dict]) -> None:
             ("Aprobación del gate", num(gate_ok, 1, " %"), "Parches que pasaron el Quality Gate"),
         ]
     )  # fmt: skip
-    st.caption(f"ℹ️ Datos sensibles interceptados: {SECRETS_HELP}")
+    st.caption(f"Datos sensibles interceptados: {SECRETS_HELP}")
     # Solo las auditorías individuales tienen botones de decisión; lotes y benchmark: no aplica.
     single = [row for row in rows if row["run_mode"] == "single"]
     decisions = compute_governance(single)["decisions"]
-    cols = st.columns(5)
-    cols[0].metric("Reducción promedio", num(data["avg_reduced_pct"], 1, " %"))
-    cols[1].metric("Anclaje promedio", num(data["avg_anchor_pct"], 1, " %"))
-    cols[2].metric("Aceptados", decisions["accepted"])
-    cols[3].metric("Rechazados", decisions["rejected"])
-    cols[4].metric(
-        "Pendientes", decisions["pending"],
-        help="Solo auditorías individuales sin decidir; lotes y benchmark no tienen decisión.",
+    kpi_panel(
+        [
+            ("Reducción promedio", num(data["avg_reduced_pct"], 1, " %"), ""),
+            ("Anclaje promedio", num(data["avg_anchor_pct"], 1, " %"), ""),
+            ("Aceptados", str(decisions["accepted"]), ""),
+            ("Rechazados", str(decisions["rejected"]), ""),
+            ("Pendientes", str(decisions["pending"]), "Solo auditorías individuales sin decidir"),
+        ]
     )  # fmt: skip
     if data["gate_by_model"]:
         _model_charts(rows, data["gate_by_model"])
@@ -137,16 +138,14 @@ def _manual_chart(audits: list[dict], baselines: list[dict]) -> None:
     frame["modo"] = frame["modo"].map(
         {"manual_minutes": "Manual", "assisted_minutes": "Máquina (sin revisión humana)"}
     )
-    st.plotly_chart(
-        style_figure(
-            px.bar(frame, x="file", y="minutos", color="modo", barmode="group",
-                   color_discrete_map={"Manual": "#FBBF24",
-                                       "Máquina (sin revisión humana)": "#14B8A6"},
-                   title="Manual vs. tiempo de máquina, sin revisión humana (minutos)",
-                   labels={"file": "Archivo", "minutos": "Minutos", "modo": "Modo"})
-        ),
-        width="stretch",
+    chart_title("Manual frente a tiempo de máquina, sin revisión humana (minutos)")
+    figure = px.bar(
+        frame, x="file", y="minutos", color="modo", barmode="group",
+        color_discrete_map={"Manual": "#55595F", "Máquina (sin revisión humana)": "#A9ADB3"},
+        labels={"file": "Archivo", "minutos": "Minutos", "modo": "Modo"},
     )  # fmt: skip
+    figure.update_layout(legend_title_text="")
+    st.plotly_chart(style_figure(figure), width="stretch")
     counts = ", ".join(f"{c['file']}: {c['assisted_count']}" for c in comparison)
     st.caption(f"Auditorías con gate aprobado promediadas por archivo: {counts}.")
 

@@ -11,7 +11,7 @@ from core.llm_router import ENTRIES, ENTRY_LABELS
 from core.reports import outcome_row, summarize_benchmark
 from ui.common import pick_many_sources
 from ui.export import excel_csv_bytes
-from ui.frames import bar_chart, detail_frame, show_kpis, summary_frame
+from ui.frames import bar_chart, detail_frame, show_chart, show_kpis, summary_frame
 from ui.theme import color_map, empty_state
 
 ROWS = "benchmark_rows"
@@ -35,18 +35,20 @@ def _charts(summary: pd.DataFrame) -> None:
     tokens["tipo"] = tokens["tipo"].map({"input_tokens": "Entrada", "output_tokens": "Salida"})
     token_fig = bar_chart(
         tokens, "model_label", "tokens", "Tokens de entrada y salida", "Tokens",
-        {"Entrada": "#60A5FA", "Salida": "#F472B6"}, color="tipo",
+        {"Entrada": "#55595F", "Salida": "#A9ADB3"}, color="tipo",
     )  # fmt: skip
-    token_fig.update_layout(barmode="group", legend_title_text="Tipo")
+    token_fig.update_layout(barmode="group", legend_title_text="")
     figures = [token_fig]
     for column, title, y_title in SINGLE_METRICS:
         figures.append(bar_chart(summary, "model_label", column, title, y_title, colors))
     for left, right in zip(figures[0::2], figures[1::2], strict=False):
         cols = st.columns(2)
-        cols[0].plotly_chart(left, width="stretch")
-        cols[1].plotly_chart(right, width="stretch")
+        with cols[0]:
+            show_chart(left)
+        with cols[1]:
+            show_chart(right)
     if len(figures) % 2:
-        st.plotly_chart(figures[-1], width="stretch")
+        show_chart(figures[-1])
 
 
 def render(statuses: dict[str, EntryStatus], db_path: Path) -> None:
@@ -85,7 +87,7 @@ def render(statuses: dict[str, EntryStatus], db_path: Path) -> None:
     rows = st.session_state.get(ROWS)
     if not rows:
         empty_state(
-            "Aún no hay resultados: elige modelos, confirma el envío y ejecuta el benchmark."
+            "Elige los modelos, confirma el envío y pulsa «Ejecutar benchmark» para comparar."
         )
         return
     show_kpis(rows)

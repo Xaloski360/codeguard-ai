@@ -45,7 +45,7 @@ def render(statuses: dict[str, EntryStatus], db_path: Path) -> None:
         st.session_state[ROWS] = [outcome_row(run.entry, run.outcome) for run in runs]
     rows = st.session_state.get(ROWS)
     if not rows:
-        empty_state("Aún no hay resultados: confirma el envío y pulsa «Auditar lote».")
+        empty_state("Confirma el envío y pulsa «Auditar lote» para ver los resultados.")
         return
     show_kpis(rows)
     frame, config = detail_frame(rows)

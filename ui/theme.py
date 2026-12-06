@@ -1,29 +1,31 @@
-"""Tema visual: paleta, CSS propio, componentes HTML pequeños y plantilla común de Plotly.
+"""Tema visual corporativo: tokens, CSS propio, componentes HTML pequeños y plantilla de Plotly.
 
 Todo texto que viene de un modelo o de un archivo pasa por ``esc`` antes de entrar a HTML.
 """
 
 import html
 import re
-from pathlib import Path
 from collections.abc import Mapping
+from pathlib import Path
 
 import plotly.graph_objects as go
 import plotly.io as pio
 import streamlit as st
 
-BG, PANEL, PANEL_2, BORDER = "#0B1220", "#111A2E", "#16223A", "#25324D"
-ACCENT, TEXT, MUTED = "#14B8A6", "#E6EDF7", "#9FB0C8"
-GOOD, BAD = "#34D399", "#F87171"
+# Tokens del deck de defensa (los mismos valores que ui/style.css y .streamlit/config.toml).
+PAPER, PANEL, SOFT, BORDER, GRID = "#FAFAF8", "#FFFFFF", "#F1F1EE", "#E1E2E5", "#E1E2E5"
+INK, BODY, MUTED, STEEL = "#1E2329", "#4A4F57", "#6B7078", "#55595F"
+BRAND_RED = "#C8102E"  # solo marca: barra superior, pestaña activa, paso actual, regla de avisos
+FONT = "Open Sans, Arial, sans-serif"
 
-SEVERITY_COLORS = {"CRITICAL": "#F87171", "HIGH": "#FB923C", "MEDIUM": "#FBBF24", "LOW": "#60A5FA"}
-SEVERITY_LABELS = {"CRITICAL": "CRÍTICA", "HIGH": "ALTA", "MEDIUM": "MEDIA", "LOW": "BAJA"}
+SEVERITY_COLORS = {"CRITICAL": "#9B1C1C", "HIGH": "#B4540A", "MEDIUM": "#8A6A00", "LOW": "#2F5D8A"}
+SEVERITY_ORDER = {name: index for index, name in enumerate(SEVERITY_COLORS)}
 
 # Un color fijo por modelo, igual en todos los gráficos (entrada del router -> color).
 ENTRY_COLORS = {
-    "gemini": "#60A5FA", "gemini_alt": "#A78BFA", "groq": "#FBBF24", "ollama": "#34D399",
+    "gemini": "#2F5D8A", "gemini_alt": "#8DB3D9", "groq": "#B4540A", "ollama": "#1E6B45",
 }  # fmt: skip
-_FALLBACK = ("#F472B6", "#22D3EE", "#FB7185", "#A3E635")
+_FALLBACK = ("#6B7078", "#A9ADB3", "#4A4F57", "#C9CBCE")  # grises: sin rojo de marca
 
 CSS_PATH = Path(__file__).with_name("style.css")
 
@@ -42,38 +44,30 @@ def render_html(markup: str) -> None:
     st.markdown(re.sub(r"\n\s*", "", markup), unsafe_allow_html=True)
 
 
-def chip(text: str, accent: bool = False) -> str:
-    return f'<span class="cg-chip{" accent" if accent else ""}">{esc(text)}</span>'
-
-
-def kpi(label: str, value: str, help_text: str = "") -> str:
-    hint = f'<div class="h">{esc(help_text)}</div>' if help_text else ""
-    return (
-        f'<div class="cg-kpi"><div class="l">{esc(label)}</div>'
-        f'<div class="v">{esc(value)}</div>{hint}</div>'
+def kpi_panel(items: list[tuple[str, str, str]]) -> None:
+    """Cifras clave en UN solo panel blanco (etiqueta, valor grande y nota opcional)."""
+    cells = "".join(
+        f'<div class="cg-fig"><div class="l">{esc(label)}</div><div class="v">{esc(value)}</div>'
+        + (f'<div class="h">{esc(hint)}</div>' if hint else "")
+        + "</div>"
+        for label, value, hint in items
     )
-
-
-def kpi_row(items: list[tuple[str, str, str]]) -> None:
-    for column, (label, value, hint) in zip(st.columns(len(items)), items, strict=True):
-        column.markdown(kpi(label, value, hint), unsafe_allow_html=True)
+    render_html(f'<div class="cg-panel cg-figs">{cells}</div>')
 
 
 def empty_state(message: str) -> None:
-    render_html(f'<div class="cg-empty">🛡️ {esc(message)}</div>')
+    render_html(f'<div class="cg-empty">{esc(message)}</div>')
 
 
-TAGLINE = "Auditoría de código Python con LLMs: segura, determinística y trazable."
+TAGLINE = "Auditoría de código Python con IA, sin que tus secretos salgan de tu equipo."
+NOTICE = "El Quality Gate mide errores, no comportamiento: revisa el parche antes de aceptarlo."
 
 
 def hero() -> None:
-    pillars = ("DLP local", "Quality Gate", "Estandarización", "Trazabilidad")
-    chips = "".join(chip(p, accent=True) for p in pillars)
     render_html(
-        f"""<div class="cg-hero"><div class="cg-hero-top"><div class="cg-shield">🛡️</div><div>
-        <p class="cg-title">CodeGuard <span>AI</span></p>
-        <p class="cg-sub">{esc(TAGLINE)}</p>
-        </div></div><div class="cg-chips">{chips}</div></div>"""
+        f"""<div class="cg-hero"><p class="cg-title">CodeGuard AI</p>
+        <p class="cg-sub">{esc(TAGLINE)}</p></div>
+        <div class="cg-notice">{esc(NOTICE)}</div>"""
     )
 
 
@@ -119,37 +113,48 @@ def color_map(names: list[str], models: Mapping[str, str] | None = None) -> dict
 
 # --- Plotly ---------------------------------------------------------------------------------
 
+_AXIS = {"gridcolor": GRID, "linecolor": GRID, "zerolinecolor": GRID,
+         "tickfont": {"color": BODY}, "title": {"font": {"color": BODY}}}  # fmt: skip
 TEMPLATE = go.layout.Template(
     layout=go.Layout(
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font={"color": TEXT, "family": "Inter, Segoe UI, system-ui, sans-serif", "size": 13},
-        title={"font": {"size": 16, "color": TEXT}, "x": 0.01},
-        xaxis={"gridcolor": BORDER, "linecolor": BORDER, "tickfont": {"color": TEXT},
-               "title": {"font": {"color": MUTED}}},
-        yaxis={"gridcolor": BORDER, "linecolor": BORDER, "tickfont": {"color": TEXT},
-               "title": {"font": {"color": MUTED}}},
-        legend={"font": {"color": TEXT}, "bgcolor": "rgba(0,0,0,0)"},
-        margin={"l": 50, "r": 20, "t": 55, "b": 50},
-        hoverlabel={"bgcolor": PANEL_2, "font": {"color": TEXT}},
+        font={"color": BODY, "family": FONT, "size": 13},
+        xaxis=_AXIS,
+        yaxis=_AXIS,
+        legend={"font": {"color": BODY}, "bgcolor": "rgba(0,0,0,0)", "orientation": "h",
+                "y": 1.12, "x": 0},
+        margin={"l": 50, "r": 20, "t": 50, "b": 50},
+        hoverlabel={"bgcolor": PANEL, "font": {"color": INK, "family": FONT}, "bordercolor": GRID},
     )
 )  # fmt: skip
 pio.templates["codeguard"] = TEMPLATE
 
 
 def style_figure(fig: go.Figure) -> go.Figure:
-    fig.update_layout(template="codeguard", height=340, showlegend=fig.layout.showlegend)
+    """Gráfico sin título interno: el título va como subtítulo de sección (``chart_title``)."""
+    fig.update_layout(template="codeguard", height=320, title=None)
     return fig
 
 
-STEPS = ("DLP", "Confirmar envío", "Modelo", "Quality Gate", "Decisión humana")
+def chart_title(text: str) -> None:
+    st.markdown(f"##### {text}")
+
+
+STEPS = ("DLP", "Confirmar envío", "Modelo", "Quality Gate", "Decisión")
 
 
 def stepper(current: int, finished: bool = False) -> None:
-    """Flujo 1..5; ``current`` (1-5) se marca; los anteriores quedan 'hechos'."""
+    """Línea del proceso 1..5: ``current`` (1-5) en rojo de marca; los anteriores, completados."""
     parts = []
     for number, name in enumerate(STEPS, start=1):
         state = "done" if finished or number < current else "current" if number == current else ""
         mark = "✓" if state == "done" else str(number)
-        parts.append(f'<div class="cg-step {state}"><span class="n">{mark}</span>{esc(name)}</div>')
-    render_html(f'<div class="cg-stepper">{"".join(parts)}</div>')
+        current_attr = ' aria-current="step"' if state == "current" else ""
+        parts.append(
+            f'<li class="cg-step {state}"{current_attr}>'
+            f'<span class="n" aria-hidden="true">{mark}</span><span class="t">{esc(name)}</span>'
+            + ('<span class="sr">, completado</span>' if state == "done" else "")
+            + "</li>"
+        )
+    render_html(f'<ol class="cg-stepper" aria-label="Proceso de auditoría">{"".join(parts)}</ol>')

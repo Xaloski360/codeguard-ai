@@ -10,7 +10,7 @@ import streamlit as st
 
 from core.llm_router import ENTRY_LABELS
 from ui.export import ROW_HEADERS
-from ui.theme import kpi_row, money, num, style_figure
+from ui.theme import chart_title, kpi_panel, money, num, style_figure
 
 DETAIL_COLUMNS = (
     "file", "model", "secrets_redacted", "issues_before", "issues_after", "reduced_pct",
@@ -31,11 +31,11 @@ _COST = st.column_config.NumberColumn(format="%.4f")
 
 
 def _mark(value: Any) -> str:
-    return "—" if value is None else ("✅" if value else "❌")
+    return "no aplica" if value is None else ("Aprobado" if value else "Rechazado")
 
 
 def detail_frame(rows: Sequence[Mapping[str, Any]]) -> tuple[pd.DataFrame, dict]:
-    """Detalle por archivo con Gate como ✅/❌ y formato por columna."""
+    """Detalle por archivo con el gate como texto (Aprobado/Rechazado) y formato por columna."""
     frame = pd.DataFrame(rows)[list(DETAIL_COLUMNS)]
     for column in ("gate_passed", "json_valid"):
         frame[column] = frame[column].map(_mark)
@@ -68,7 +68,7 @@ def show_kpis(rows: Sequence[Mapping[str, Any]]) -> None:
     costs = [row["cost_usd"] for row in rows if row["cost_usd"] is not None]
     avg_reduction = sum(reductions) / len(reductions) if reductions else None
     total_cost = sum(costs) if costs else None
-    kpi_row(
+    kpi_panel(
         [
             ("Archivos", str(files), f"{len(rows)} auditoría(s) en total"),
             ("Aprobación del gate", num(gate, 1, " %"), "Parches que pasaron el Quality Gate"),
@@ -87,10 +87,17 @@ def bar_chart(
     colors: Mapping[str, str],
     color: str | None = None,
 ) -> go.Figure:
-    """Barras con el color fijo de cada modelo (``color`` = columna que identifica al modelo)."""
+    """Barras con color fijo por modelo; ``title`` va como subtítulo, no dentro del gráfico."""
     fig = px.bar(
-        frame, x=x, y=y, color=color or x, color_discrete_map=dict(colors), title=title,
+        frame, x=x, y=y, color=color or x, color_discrete_map=dict(colors),
         labels={x: "Modelo", y: y_title},
     )  # fmt: skip
     fig.update_layout(showlegend=color is not None, yaxis_title=y_title, xaxis_title=None)
+    fig.layout.meta = title  # lo lee show_chart
     return style_figure(fig)
+
+
+def show_chart(figure: go.Figure) -> None:
+    """Subtítulo de sección + gráfico (el título nunca va dentro del gráfico)."""
+    chart_title(str(figure.layout.meta or ""))
+    st.plotly_chart(figure, width="stretch")
