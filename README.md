@@ -5,8 +5,8 @@ Plataforma ligera en Python y Streamlit para auditar código Python con LLMs de 
 propietario en chats públicos). Proyecto de la Evaluación 3 de *Aplicaciones de
 Inteligencia Artificial* (INACAP, Primavera 2026).
 
-> **Estado:** Fase 4 implementada: interfaz Streamlit (`app.py`, 4 pestañas), benchmark por
-> consola y reinicio de la base. Arquitectura en [`docs/arquitectura.md`](docs/arquitectura.md).
+> **Estado:** v1.0 terminada (Fases 1 a 5b). Arquitectura en
+> [`docs/arquitectura.md`](docs/arquitectura.md).
 
 ## Los 4 pilares (objetivo de diseño)
 
@@ -27,6 +27,8 @@ Inteligencia Artificial* (INACAP, Primavera 2026).
 | 2 | DLP local, analizador estático, Quality Gate determinístico y pruebas | Implementada |
 | 3 | Prompt versionado, router de 4 modelos, Quality Gate de conservación, telemetría SQLite y CLI | Implementada |
 | 4 | Interfaz Streamlit (4 pestañas), benchmark, reset de la base y pruebas | Implementada |
+| 5 | Pulido visual del frontend y correcciones de la prueba funcional | Implementada |
+| 5b | Rediseño con estilo corporativo, tema claro/oscuro, tablas con coma decimal y menú de Streamlit | Implementada |
 
 ## Modelos
 
@@ -45,6 +47,15 @@ como opción futura (sin integración).
 El modelo 7B (`qwen2.5-coder:7b`) queda como alternativa configurable con `OLLAMA_MODEL`.
 
 ## Instalación en Windows (PowerShell)
+
+Primero clona el repositorio y entra en su carpeta:
+
+```powershell
+git clone https://github.com/Xaloski360/codeguard-ai.git
+cd codeguard-ai
+```
+
+> Cada integrante usa sus propias claves en `.env`; nunca compartir claves.
 
 Requiere Python 3.10 o superior (recomendado 3.11+). Desde la raíz del repo:
 
