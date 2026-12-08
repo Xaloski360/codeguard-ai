@@ -1,0 +1,6 @@
+﻿Archivo;Entrada;Modelo;Latencia (ms);Tokens de entrada;Tokens de salida;Costo estimado (USD);Datos redactados;Hallazgos antes;Hallazgos después;Seguridad antes;Seguridad después;Reducción (%);Quality Gate;Motivo;Anclaje (%);JSON válido;Error
+01_sql_injection_auth.py;gemini;gemini-3.5-flash;1314;;;;0;6;;4;;;No;Sin parche: el modelo no entregó un reporte JSON válido;;No;Modelo saturado temporalmente, intenta otro modelo o reintenta
+02_hardcoded_secrets_etl.py;gemini;gemini-3.5-flash;1199;;;;11;4;;3;;;No;Sin parche: el modelo no entregó un reporte JSON válido;;No;Modelo saturado temporalmente, intenta otro modelo o reintenta
+03_unsafe_eval_api.py;gemini;gemini-3.5-flash;1255;;;;0;6;;6;;;No;Sin parche: el modelo no entregó un reporte JSON válido;;No;Modelo saturado temporalmente, intenta otro modelo o reintenta
+04_broken_exceptions_batch.py;gemini;gemini-3.5-flash;13745;2548;3047;0,0312;0;9;0;3;0;100,0;Sí;Hallazgos reducidos de 9 a 0 sin regresiones;100,0;Sí;
+05_path_traversal_files.py;gemini;gemini-3.5-flash;11576;2149;2888;0,0292;0;6;3;4;3;50,0;Sí;Hallazgos reducidos de 6 a 3 sin regresiones;100,0;Sí;

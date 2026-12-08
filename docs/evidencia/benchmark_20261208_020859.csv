@@ -1,0 +1,21 @@
+﻿Archivo;Entrada;Modelo;Latencia (ms);Tokens de entrada;Tokens de salida;Costo estimado (USD);Datos redactados;Hallazgos antes;Hallazgos después;Seguridad antes;Seguridad después;Reducción (%);Quality Gate;Motivo;Anclaje (%);JSON válido;Error
+01_sql_injection_auth.py;gemini;gemini-3.5-flash;1273;;;;0;6;;4;;;No;Sin parche: el modelo no entregó un reporte JSON válido;;No;Modelo saturado temporalmente, intenta otro modelo o reintenta
+01_sql_injection_auth.py;gemini_alt;gemini-3.5-flash-lite;10269;2139;1777;0,0051;0;6;0;4;0;100,0;Sí;Hallazgos reducidos de 6 a 0 sin regresiones;100,0;Sí;
+01_sql_injection_auth.py;groq;openai/gpt-oss-120b;5241;2633;1550;0,0013;0;6;1;4;0;83,3;Sí;Hallazgos reducidos de 6 a 1 sin regresiones;83,3;Sí;
+01_sql_injection_auth.py;ollama;qwen2.5-coder:14b;30949;2119;1618;0,0000;0;6;;4;;;No;El parche tiene un error de sintaxis (Línea 1: invalid syntax);66,7;Sí;
+02_hardcoded_secrets_etl.py;gemini;gemini-3.5-flash;1360;;;;11;4;;3;;;No;Sin parche: el modelo no entregó un reporte JSON válido;;No;Modelo saturado temporalmente, intenta otro modelo o reintenta
+02_hardcoded_secrets_etl.py;gemini_alt;gemini-3.5-flash-lite;3208;;;;11;4;;3;;;No;Sin parche: el modelo no entregó un reporte JSON válido;;No;Modelo saturado temporalmente, intenta otro modelo o reintenta
+02_hardcoded_secrets_etl.py;groq;openai/gpt-oss-120b;5690;2777;2395;0,0019;11;4;1;3;1;75,0;No;Parche con marcadores sin reemplazar;100,0;Sí;
+02_hardcoded_secrets_etl.py;ollama;qwen2.5-coder:14b;25600;2256;1321;0,0000;11;4;1;3;1;75,0;No;Parche con marcadores sin reemplazar;100,0;Sí;
+03_unsafe_eval_api.py;gemini;gemini-3.5-flash;1142;;;;0;6;;6;;;No;Sin parche: el modelo no entregó un reporte JSON válido;;No;Modelo saturado temporalmente, intenta otro modelo o reintenta
+03_unsafe_eval_api.py;gemini_alt;gemini-3.5-flash-lite;13959;2296;2149;0,0061;0;6;;6;;;No;El parche tiene un error de sintaxis (Línea 1: unterminated triple-quoted string literal (detected at line 60));100,0;Sí;
+03_unsafe_eval_api.py;groq;openai/gpt-oss-120b;4698;2763;1841;0,0015;0;6;5;6;4;16,7;Sí;Hallazgos reducidos de 6 a 5 sin regresiones;100,0;Sí;
+03_unsafe_eval_api.py;ollama;qwen2.5-coder:14b;36243;2260;1890;0,0000;0;6;3;6;2;50,0;Sí;Hallazgos reducidos de 6 a 3 sin regresiones;100,0;Sí;
+04_broken_exceptions_batch.py;gemini;gemini-3.5-flash;120082;;;;0;9;;3;;;No;Sin parche: el modelo no entregó un reporte JSON válido;;No;"Tiempo de espera agotado (120 s); reintenta o sube LLM_TIMEOUT_SECONDS"
+04_broken_exceptions_batch.py;gemini_alt;gemini-3.5-flash-lite;4670;;;;0;9;;3;;;No;Sin parche: el modelo no entregó un reporte JSON válido;;No;Modelo saturado temporalmente, intenta otro modelo o reintenta
+04_broken_exceptions_batch.py;groq;openai/gpt-oss-120b;6439;2959;2702;0,0021;0;9;4;3;1;55,6;Sí;Hallazgos reducidos de 9 a 4 sin regresiones;88,9;Sí;
+04_broken_exceptions_batch.py;ollama;qwen2.5-coder:14b;39428;2511;2122;0,0000;0;9;1;3;0;88,9;Sí;Hallazgos reducidos de 9 a 1 sin regresiones;77,8;Sí;
+05_path_traversal_files.py;gemini;gemini-3.5-flash;120044;;;;0;6;;4;;;No;Sin parche: el modelo no entregó un reporte JSON válido;;No;"El proveedor agotó su tiempo de espera (504); reintenta o usa otro modelo"
+05_path_traversal_files.py;gemini_alt;gemini-3.5-flash-lite;10716;2149;1681;0,0048;0;6;3;4;3;50,0;Sí;Hallazgos reducidos de 6 a 3 sin regresiones;100,0;Sí;
+05_path_traversal_files.py;groq;openai/gpt-oss-120b;4215;2628;1713;0,0014;0;6;5;4;3;16,7;Sí;Hallazgos reducidos de 6 a 5 sin regresiones;100,0;Sí;
+05_path_traversal_files.py;ollama;qwen2.5-coder:14b;30999;2114;1648;0,0000;0;6;;4;;;No;El parche tiene un error de sintaxis (Línea 1: invalid syntax);83,3;Sí;
